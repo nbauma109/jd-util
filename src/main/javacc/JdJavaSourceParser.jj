@@ -1725,11 +1725,6 @@ BaseElementValue ElementValueArrayInitializer() :
     (
       <COMMA>
       (
-        LOOKAHEAD(<RBRACE>)
-        {
-          /* trailing comma */
-        }
-      |
         next = ElementValue()
         {
           if (count == 1)
@@ -1739,6 +1734,11 @@ BaseElementValue ElementValueArrayInitializer() :
           }
           list.add(next);
           count++;
+        }
+      |
+        LOOKAHEAD(<RBRACE>)
+        {
+          /* trailing comma */
         }
       )
     )*

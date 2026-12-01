@@ -40,6 +40,27 @@ public class ParserRealignerTest implements DefaultTest {
     }
 
     @Test
+    public void testGrammarAnnotatedPackageWithArrayValues() throws ParseException {
+        for (String values : new String[] {"{}", "{1}", "{1, 2}", "{1, 2,}"}) {
+            JavaParseResult result = JdJavaSourceParser.parse(
+                    "@A(" + values + ") package example; class Sample {}");
+            assertEquals("example", result.packageName());
+            assertEquals("example/Sample", result.getInternalTypeName());
+        }
+    }
+
+    @Test
+    public void testGrammarAnnotatedLocalTypeWithArrayValues() throws ParseException {
+        for (String values : new String[] {"{}", "{1}", "{1, 2}", "{1, 2,}"}) {
+            String source = "class Sample { void run() { @A(" + values + ") class Local {} } }";
+            JdJavaSourceParser.parse(source);
+            String actual = new ParserRealigner().realign(source);
+            assertTrue(actual, actual.contains("class Local"));
+            JdJavaSourceParser.parse(actual);
+        }
+    }
+
+    @Test
     public void testGrammarResourceSeparators() throws ParseException {
         JdJavaSourceParser.parse("class Sample { void run(AutoCloseable first, AutoCloseable second) "
                 + "throws Exception { try (first) {} try (first;) {} "
