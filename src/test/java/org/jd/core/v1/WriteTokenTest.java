@@ -205,7 +205,7 @@ public class WriteTokenTest {
         tokens.add(EndBlockToken.END_BLOCK);
         tokens.add(NewLineToken.NEWLINE_1);
 
-        // End of the generated block. 
+        // End of the generated block.
         tokens.add(EndBlockToken.END_BLOCK);
 
         PlainTextMetaPrinter printer = new PlainTextMetaPrinter();
@@ -288,7 +288,7 @@ public class WriteTokenTest {
         tokens.add(StartBlockToken.START_BLOCK);
         tokens.add(NewLineToken.NEWLINE_1);
 
-        // End of the generated block. 
+        // End of the generated block.
         tokens.add(EndBlockToken.END_BLOCK);
 
         PlainTextMetaPrinter printer = new PlainTextMetaPrinter();

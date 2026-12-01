@@ -12,7 +12,6 @@ public class TypeParameters extends DefaultList<TypeParameter> implements BaseTy
     private static final long serialVersionUID = 1L;
 
     public TypeParameters() {
-        super();
     }
 
     @Override

@@ -1637,7 +1637,7 @@ public class JavaFragmentToTokenTest extends TestCase {
         JavaFragmentFactory.addEndMethodBody(fragments, startMainMethodBody);
         fragments.add(EndMovableJavaBlockFragment.END_MOVABLE_BLOCK);
 
-        // End of the generated block. 
+        // End of the generated block.
         JavaFragmentFactory.addEndTypeBody(fragments, startMainClass);
         fragments.add(EndMovableJavaBlockFragment.END_MOVABLE_BLOCK);
 
@@ -1781,7 +1781,7 @@ public class JavaFragmentToTokenTest extends TestCase {
         JavaFragmentFactory.addEndMethodBody(fragments, startMainMethodBody);
         fragments.add(EndMovableJavaBlockFragment.END_MOVABLE_BLOCK);
 
-        // End of the generated block. 
+        // End of the generated block.
         JavaFragmentFactory.addEndTypeBody(fragments, startMainClass);
         fragments.add(EndMovableJavaBlockFragment.END_MOVABLE_BLOCK);
 

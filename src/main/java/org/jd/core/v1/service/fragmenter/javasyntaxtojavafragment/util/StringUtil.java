@@ -41,29 +41,16 @@ public final class StringUtil {
     private static boolean appendEscaped(String text, int index, StringBuilder result) {
         char character = text.charAt(index);
         switch (character) {
-            case '\\':
-                result.append("\\\\");
-                break;
-            case '\b':
-                result.append("\\b");
-                break;
-            case '\f':
-                result.append("\\f");
-                break;
-            case '\n':
-                result.append("\\n");
-                break;
-            case '\r':
-                result.append("\\r");
-                break;
-            case '\t':
-                result.append("\\t");
-                break;
-            case '"':
-                result.append("\\\"");
-                break;
-            default:
+            case '\\' -> result.append("\\\\");
+            case '\b' -> result.append("\\b");
+            case '\f' -> result.append("\\f");
+            case '\n' -> result.append("\\n");
+            case '\r' -> result.append("\\r");
+            case '\t' -> result.append("\\t");
+            case '"' -> result.append("\\\"");
+            default -> {
                 return appendOtherCharacter(text, index, result);
+            }
         }
         return false;
     }
