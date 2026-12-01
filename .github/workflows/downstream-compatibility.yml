@@ -261,3 +261,111 @@ jobs:
           flags: ${{ matrix.repository }}
           name: ${{ matrix.repository }}-java-${{ matrix.java }}-${{ matrix.suite }}
           fail_ci_if_error: true
+
+  transformer-api:
+    name: transformer-api (Java 25, both JD-Core candidates)
+    needs: candidate
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: nbauma109/jd-core
+          ref: ${{ needs.candidate.outputs.jd-core-ref }}
+          path: downstream-jd-core
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: nbauma109/jd-core-v0
+          ref: ${{ needs.candidate.outputs.jd-core-v0-ref }}
+          path: downstream-jd-core-v0
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: nbauma109/transformer-api
+          ref: master
+          path: downstream
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: jd-util-candidate
+          path: candidate
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Configure Maven repositories
+        run: install -D .github/maven-settings.xml "$HOME/.m2/settings.xml"
+      - name: Restore prepared downstream Maven repository
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository
+          key: ${{ needs.candidate.outputs.cache-key }}
+          fail-on-cache-miss: true
+      - name: Install jd-util candidate and build both JD-Core candidates
+        shell: bash
+        run: |
+          version=$(python3 .github/scripts/update-downstream-dependency.py candidate/pom.xml downstream-jd-core/pom.xml)
+          python3 .github/scripts/update-downstream-dependency.py candidate/pom.xml downstream-jd-core-v0/pom.xml
+
+          candidate_jar="$GITHUB_WORKSPACE/candidate/target/jd-util-$version.jar"
+          mvn -B -ntp install:install-file -Dfile="$candidate_jar" -DpomFile=candidate/pom.xml
+          echo "JD_UTIL_CANDIDATE_JAR=$candidate_jar" >> "$GITHUB_ENV"
+
+          for repository in jd-core jd-core-v0; do
+            pom="downstream-$repository/pom.xml"
+            core_version=$(python3 -c 'import sys; import xml.etree.ElementTree as ET; print(ET.parse(sys.argv[1]).findtext("{http://maven.apache.org/POM/4.0.0}version"))' "$pom")
+            mvn -B -ntp -f "$pom" -Dmaven.test.skip=true package
+            mvn -B -ntp install:install-file \
+              -Dfile="$GITHUB_WORKSPACE/downstream-$repository/target/$repository-$core_version.jar" \
+              -DpomFile="$pom"
+            echo "$repository candidate: $core_version"
+            if [[ "$repository" == "jd-core" ]]; then
+              echo "JD_CORE_V1_VERSION=$core_version" >> "$GITHUB_ENV"
+            else
+              echo "JD_CORE_V0_VERSION=$core_version" >> "$GITHUB_ENV"
+            fi
+          done
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Run Transformer API tests against both JD-Core candidates
+        working-directory: downstream
+        shell: bash
+        run: |
+          mvn -V -B --no-transfer-progress \
+            -Dversion.jd-core-v1="$JD_CORE_V1_VERSION" \
+            -Dversion.jd-core-v0="$JD_CORE_V0_VERSION" \
+            test jacoco:report
+      - name: Generate jd-util coverage from downstream execution
+        shell: bash
+        run: |
+          test -s downstream/target/jacoco.exec
+          java -jar candidate/target/org.jacoco.cli-0.8.16-nodeps.jar report \
+            downstream/target/jacoco.exec \
+            --classfiles "$JD_UTIL_CANDIDATE_JAR" \
+            --sourcefiles src/main/java \
+            --name jd-util \
+            --xml candidate/target/jd-util-coverage.xml
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+
+          report = ET.parse("candidate/target/jd-util-coverage.xml")
+          counter = report.find("./counter[@type='INSTRUCTION']")
+          if counter is None or int(counter.get("covered", "0")) == 0:
+              raise SystemExit("No coverage recorded for the jd-util candidate")
+          PY
+      - name: Upload jd-util downstream coverage to Codecov
+        uses: codecov/codecov-action@v7
+        with:
+          files: candidate/target/jd-util-coverage.xml
+          disable_search: true
+          flags: transformer-api
+          name: transformer-api-java-25
+          fail_ci_if_error: true
