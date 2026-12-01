@@ -31,10 +31,11 @@ public class ParserRealignerTest implements DefaultTest {
     @Test
     public void testGrammarDeclarationPrefixes() throws ParseException {
         JavaParseResult result = JdJavaSourceParser.parse(
-                "@Deprecated package example; class Sample { void run() { "
-                + "@Deprecated final class Local {} "
-                + "record LocalRecord(int value) {} "
-                + "int record = 1; record++; } }");
+                """
+                    @Deprecated package example; class Sample { void run() { \
+                    @Deprecated final class Local {} \
+                    record LocalRecord(int value) {} \
+                    int record = 1; record++; } }""");
         assertEquals("example", result.packageName());
         assertEquals("example/Sample", result.getInternalTypeName());
     }
@@ -62,9 +63,10 @@ public class ParserRealignerTest implements DefaultTest {
 
     @Test
     public void testGrammarResourceSeparators() throws ParseException {
-        JdJavaSourceParser.parse("class Sample { void run(AutoCloseable first, AutoCloseable second) "
-                + "throws Exception { try (first) {} try (first;) {} "
-                + "try (first; second) {} try (first; second;) {} } }");
+        assertNotNull(JdJavaSourceParser.parse("""
+            class Sample { void run(AutoCloseable first, AutoCloseable second) \
+            throws Exception { try (first) {} try (first;) {} \
+            try (first; second) {} try (first; second;) {} } }"""));
     }
 
     @Test(expected = ParseException.class)
@@ -113,7 +115,7 @@ public class ParserRealignerTest implements DefaultTest {
 
     @Test
     public void testNestedGenericDeclarationAndExpressionPrefixes() throws ParseException {
-        JdJavaSourceParser.parse("""
+        assertNotNull(JdJavaSourceParser.parse("""
                 class Sample {
                     static class Resource<T> implements AutoCloseable {
                         public void close() {}
@@ -137,12 +139,12 @@ public class ParserRealignerTest implements DefaultTest {
                         int[][][] array = new int[1][2][];
                     }
                 }
-                """);
+                """));
     }
 
     @Test
     public void testNestedRecordPatternsAndContextualGuard() throws ParseException {
-        JdJavaSourceParser.parse("""
+        assertNotNull(JdJavaSourceParser.parse("""
                 class Sample {
                     record Box<T>(T value) {}
                     record Point(int x, int y) {}
@@ -167,7 +169,7 @@ public class ParserRealignerTest implements DefaultTest {
                         };
                     }
                 }
-                """);
+                """));
     }
 
     @Test
