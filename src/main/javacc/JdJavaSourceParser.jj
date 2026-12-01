@@ -293,37 +293,6 @@ public class JdJavaSourceParser
     return nextKind == ASSIGN || nextKind == COMMA || nextKind == SEMI || nextKind == LBRACKET;
   }
 
-  private boolean isLocalTypeDeclarationAhead() {
-    int i = 1;
-
-    i = skipLeadingAnnotations(i);
-    if (i < 0) {
-      return false;
-    }
-
-    while (true) {
-      switch (getToken(i).kind) {
-        case PUBLIC:
-        case PROTECTED:
-        case PRIVATE:
-        case STATIC:
-        case ABSTRACT:
-        case FINAL:
-        case STRICTFP:
-        case SEALED:
-        case NON_SEALED:
-          i++;
-          break;
-        default:
-          int kind = getToken(i).kind;
-          if (kind == CLASS || kind == INTERFACE || kind == ENUM || kind == RECORD || kind == AT_INTERFACE) {
-            return isIdentifierKind(getToken(i + 1).kind);
-          }
-          return false;
-      }
-    }
-  }
-
   private int scanLambdaExplicitParameter(final int startIndex) {
     int i = startIndex;
 
@@ -929,51 +898,6 @@ public class JdJavaSourceParser
     }
   }
 
-  private boolean isPackageDeclarationAhead() {
-    int i = 1;
-    Token tok = getToken(i);
-
-    while (tok.kind == AT) {
-      i++;
-      tok = getToken(i);
-      if (!isIdentifierKind(tok.kind)) {
-        return false;
-      }
-
-      i++;
-      tok = getToken(i);
-      while (tok.kind == DOT) {
-        i++;
-        tok = getToken(i);
-        if (!isIdentifierKind(tok.kind)) {
-          return false;
-        }
-        i++;
-        tok = getToken(i);
-      }
-
-      if (tok.kind == LPAREN) {
-        int depth = 0;
-        do {
-          if (tok.kind == LPAREN) {
-            depth++;
-          } else if (tok.kind == RPAREN) {
-            depth--;
-          }
-          i++;
-          tok = getToken(i);
-          if (tok.kind == EOF) {
-            return false;
-          }
-        } while (depth > 0);
-      }
-
-      tok = getToken(i);
-    }
-
-    return tok.kind == PACKAGE;
-  }
-
   private boolean isCastAhead() {
     int index = 1;
 
@@ -1539,7 +1463,7 @@ JavaParseResult CompilationUnitResult() :
 }
 {
   (
-    LOOKAHEAD( { isPackageDeclarationAhead() } )
+    LOOKAHEAD( ( Annotation() )* <PACKAGE> )
     PackageDecl()
   )?
   (
@@ -3285,6 +3209,15 @@ Statement Statement() :
   }
 }
 
+void LocalTypeDeclarationPrefix() :
+{}
+{
+  ( Annotation() )*
+  ( <PUBLIC> | <PROTECTED> | <PRIVATE> | <STATIC> | <ABSTRACT> | <FINAL> | <STRICTFP> | <SEALED> | <NON_SEALED> )*
+  ( <CLASS> | <INTERFACE> | <ENUM> | <RECORD> | <AT_INTERFACE> )
+  IdentifierToken()
+}
+
 Statement StatementNoBlock() :
 {
   Token t;
@@ -3534,7 +3467,7 @@ Statement StatementNoBlock() :
       }
     )
   |
-    LOOKAHEAD( { isLocalTypeDeclarationAhead() } )
+    LOOKAHEAD(LocalTypeDeclarationPrefix())
     localAnns = AnnotationsOpt()
     mods = ModifiersOpt()
     typeDecl = TypeDeclarationAfterPreamble(localAnns, mods)
@@ -4002,13 +3935,17 @@ DefaultList<TryStatement.Resource> TryResources() :
     list.add(r);
   }
   (
-    LOOKAHEAD( { getToken(1).kind == SEMI && getToken(2).kind != RPAREN } )
-    <SEMI> r = TryResourceOne()
-    {
-      list.add(r);
-    }
+    <SEMI>
+    (
+      LOOKAHEAD(<RPAREN>)
+      {}
+    |
+      r = TryResourceOne()
+      {
+        list.add(r);
+      }
+    )
   )*
-  (<SEMI>)?
   <RPAREN>
   {
     DefaultList<TryStatement.Resource> dl = new DefaultList<>(list.size());
