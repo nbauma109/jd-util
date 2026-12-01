@@ -154,7 +154,9 @@ public class TokenizeJavaFragmentVisitor implements JavaFragmentVisitor {
     }
 
     @Override
-    public void visit(EndMovableJavaBlockFragment fragment) {}
+    public void visit(EndMovableJavaBlockFragment fragment) {
+        // Layout-only block boundaries emit no tokens.
+    }
 
     @Override
     public void visit(EndSingleStatementBlockFragment fragment) {
@@ -287,14 +289,16 @@ public class TokenizeJavaFragmentVisitor implements JavaFragmentVisitor {
     @Override
     public void visit(StartBodyFragment fragment) {
         int lineCount = fragment.getLineCount();
-        switch (lineCount) {
-            case 0, 1 -> addBlockTokens(TextToken.SPACE, StartBlockToken.START_BLOCK, spacingToken(lineCount));
-            default -> addBlockTokens(NewLineToken.NEWLINE_1, StartBlockToken.START_BLOCK, spacingToken(lineCount - 1));
+        if (lineCount == 0 || lineCount == 1) {
+            addBlockTokens(TextToken.SPACE, StartBlockToken.START_BLOCK, spacingToken(lineCount));
+        } else {
+            addBlockTokens(NewLineToken.NEWLINE_1, StartBlockToken.START_BLOCK, spacingToken(lineCount - 1));
         }
     }
 
     @Override
     public void visit(StartMovableJavaBlockFragment fragment) {
+        // Layout-only block boundaries emit no tokens.
     }
 
     @Override
@@ -455,6 +459,7 @@ public class TokenizeJavaFragmentVisitor implements JavaFragmentVisitor {
 
         @Override
         public void visit(LineNumberToken token) {
+            // Line numbers are handled separately from the rendered tokens.
         }
 
         @Override

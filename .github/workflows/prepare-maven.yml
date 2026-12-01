@@ -35,6 +35,17 @@ jobs:
           key: ${{ runner.os }}-maven-jd-util-${{ hashFiles('pom.xml', '.github/maven-settings.xml', '.github/workflows/prepare-maven.yml') }}
           restore-keys: |
             ${{ runner.os }}-maven-jd-util-
+      - name: Check out validated static analysis plugin candidate
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: nbauma109/static-analysis-maven-plugin
+          ref: 9ac058af349e82a1ebacf89dabeeded9545b2df4
+          path: static-analysis-plugin
+          persist-credentials: false
+      - name: Install pinned static analysis plugin
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: mvn -B -ntp -f static-analysis-plugin/pom.xml -DskipTests -Dgpg.skip=true install
       - name: Resolve project and build plugin dependencies
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
