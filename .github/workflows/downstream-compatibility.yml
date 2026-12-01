@@ -335,10 +335,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+          overwrite-settings: false
       - name: Run Transformer API tests against both JD-Core candidates
         working-directory: downstream
         shell: bash
         run: |
+          export JAVA_HOME="$(java -XshowSettings:properties -version 2>&1 | sed -n 's/^[[:space:]]*java.home = //p')"
+          test -f "$JAVA_HOME/jmods/java.base.jmod"
           mvn -V -B --no-transfer-progress \
             -Dversion.jd-core-v1="$JD_CORE_V1_VERSION" \
             -Dversion.jd-core-v0="$JD_CORE_V0_VERSION" \
