@@ -9,42 +9,10 @@ package org.jd.core.v1.parser.util;
 
 import org.apache.commons.text.StringEscapeUtils;
 import org.jd.core.v1.parser.ParseException;
-import org.jd.core.v1.parser.Token;
-
-import static org.jd.core.v1.parser.JdJavaSourceParserConstants.GT;
 
 public class TextUtilities {
 
     private TextUtilities() {
-    }
-
-    /* We split >> / >>> into multiple > tokens when we are closing generic brackets. */
-    public static void splitShiftTokenAsRightAngles(final Token shiftToken, final int rightAngleCount) {
-      if (shiftToken == null || rightAngleCount <= 1) {
-        return;
-      }
-
-      final Token originalNext = shiftToken.next;
-
-      /* We mutate the consumed token into a single '>' */
-      shiftToken.kind = GT;
-      shiftToken.image = ">";
-
-      Token cursor = shiftToken;
-
-      /* We inject the remaining (rightAngleCount - 1) '>' tokens after it */
-      for (int i = 1; i < rightAngleCount; i++) {
-        final Token injected = Token.newToken(GT, ">");
-        injected.beginLine = shiftToken.beginLine;
-        injected.beginColumn = shiftToken.beginColumn;
-        injected.endLine = shiftToken.endLine;
-        injected.endColumn = shiftToken.endColumn;
-
-        cursor.next = injected;
-        cursor = injected;
-      }
-
-      cursor.next = originalNext;
     }
 
     public static int parseCharLiteral(final String tokenImage) throws ParseException {
