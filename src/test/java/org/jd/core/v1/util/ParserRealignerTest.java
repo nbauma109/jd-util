@@ -29,6 +29,30 @@ import static org.junit.Assert.*;
 public class ParserRealignerTest implements DefaultTest {
 
     @Test
+    public void testGrammarDeclarationPrefixes() throws ParseException {
+        JavaParseResult result = JdJavaSourceParser.parse(
+                "@Deprecated package example; class Sample { void run() { "
+                + "@Deprecated final class Local {} "
+                + "record LocalRecord(int value) {} "
+                + "int record = 1; record++; } }");
+        assertEquals("example", result.packageName());
+        assertEquals("example/Sample", result.getInternalTypeName());
+    }
+
+    @Test
+    public void testGrammarResourceSeparators() throws ParseException {
+        JdJavaSourceParser.parse("class Sample { void run(AutoCloseable first, AutoCloseable second) "
+                + "throws Exception { try (first) {} try (first;) {} "
+                + "try (first; second) {} try (first; second;) {} } }");
+    }
+
+    @Test(expected = ParseException.class)
+    public void testGrammarRejectsRepeatedResourceSeparator() throws ParseException {
+        JdJavaSourceParser.parse("class Sample { void run(AutoCloseable first) "
+                + "throws Exception { try (first;;) {} } }");
+    }
+
+    @Test
     public void testRealignCompact() throws IOException, URISyntaxException, ParseException {
         testParseRealign("/txt/TestCompact_input.txt", "/txt/TestCompact_output.txt");
     }
