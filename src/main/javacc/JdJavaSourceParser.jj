@@ -126,15 +126,6 @@ public class JdJavaSourceParser
   }
 
 
-  private boolean isIdentifierKind(final int kind)
-  {
-    return kind == IDENTIFIER || kind == YIELD || kind == RECORD
-      || kind == MODULE || kind == OPEN || kind == REQUIRES || kind == TRANSITIVE
-      || kind == EXPORTS || kind == OPENS || kind == USES || kind == PROVIDES
-      || kind == TO || kind == WITH || kind == SEALED || kind == PERMITS;
-  }
-
-
   private int consumeLineNumber(Token anchor)
   {
     int physical = anchor.beginLine;
@@ -223,30 +214,6 @@ public class JdJavaSourceParser
     return f;
   }
 
-  private int typeArgDepth = 0;
-
-  private void onTypeArgStart()
-  {
-    if (typeArgDepth == 0)
-    {
-      token_source.SwitchTo(IN_TYPE_ARGS);
-    }
-    typeArgDepth++;
-  }
-
-  private void onTypeArgEnd()
-  {
-    if (typeArgDepth <= 0)
-    {
-      return;
-    }
-    typeArgDepth--;
-    if (typeArgDepth == 0)
-    {
-      token_source.SwitchTo(DEFAULT);
-    }
-  }
-
   private Deque<Set<String>> typeParameterScopes = new ArrayDeque<>();
 
   private void pushTypeParameterScope(Set<String> names)
@@ -274,107 +241,9 @@ public class JdJavaSourceParser
     return false;
   }
 
-  private boolean isLocalVariableDeclarationAhead() {
-    int i = 1;
-    i = skipLeadingAnnotations(i);
-    i = skipFinalModifier(i);
-
-    final int afterType = scanTypeLikePrefix(i);
-    if (afterType < 0) {
-      return false;
-    }
-
-    final Token name = getToken(afterType);
-    if (!isIdentifierKind(name.kind)) {
-      return false;
-    }
-
-    final int nextKind = getToken(afterType + 1).kind;
-    return nextKind == ASSIGN || nextKind == COMMA || nextKind == SEMI || nextKind == LBRACKET;
-  }
-
-  private int scanLambdaExplicitParameter(final int startIndex) {
-    int i = startIndex;
-
-    i = skipLeadingAnnotations(i);
-    if (i < 0) {
-      return -1;
-    }
-
-    while (getToken(i).kind == FINAL) {
-      i++;
-      i = skipLeadingAnnotations(i);
-      if (i < 0) {
-        return -1;
-      }
-    }
-
-    i = scanTypeLikePrefix(i);
-    if (i < 0) {
-      return -1;
-    }
-
-    if (getToken(i).kind == DOT
-        && getToken(i + 1).kind == DOT
-        && getToken(i + 2).kind == DOT) {
-      i += 3;
-    }
-
-    if (!isIdentifierKind(getToken(i).kind)) {
-      return -1;
-    }
-    i++;
-
-    i = skipArrayDimsAhead(i);
-    return i;
-  }
-
   /* The type of the last explicitly typed lambda parameter, the types of the last list of them (see LambdaExplicitParameterNamesOpt) */
   private Type lambdaParameterType;
   private List<Type> lambdaParameterTypes;
-
-  private boolean isLambdaExplicitParameterAhead() {
-    return scanLambdaExplicitParameter(1) >= 0;
-  }
-
-  private boolean isLambdaExplicitParameterListAhead() {
-    int i = 1;
-    if (getToken(i).kind != LPAREN) {
-      return false;
-    }
-    i++;
-
-    if (getToken(i).kind == RPAREN) {
-      return getToken(i + 1).kind == ARROW;
-    }
-
-    i = scanLambdaExplicitParameter(i);
-    if (i < 0) {
-      return false;
-    }
-
-    while (getToken(i).kind == COMMA) {
-      i++;
-      i = scanLambdaExplicitParameter(i);
-      if (i < 0) {
-        return false;
-      }
-    }
-
-    return getToken(i).kind == RPAREN && getToken(i + 1).kind == ARROW;
-  }
-
-  private boolean isArrayDimExpressionAhead() {
-    return getToken(1).kind == LBRACKET && getToken(2).kind != RBRACKET;
-  }
-
-  private int skipFinalModifier(final int startIndex) {
-    int i = startIndex;
-    if (getToken(i).kind == FINAL) {
-      i++;
-    }
-    return i;
-  }
 
   private void ensureOnlyFinalModifier(final List<String> mods, final String context) throws ParseException {
     if (mods == null || mods.isEmpty()) {
@@ -387,592 +256,9 @@ public class JdJavaSourceParser
     }
   }
 
-  private int skipLeadingAnnotations(final int startIndex) {
-    int i = startIndex;
-    while (getToken(i).kind == AT) {
-      i = skipOneAnnotation(i);
-      if (i < 0) {
-        return -1;
-      }
-    }
-    return i;
-  }
-
-  private int skipOneAnnotation(final int atIndex) {
-    int i = atIndex;
-    if (getToken(i).kind != AT) {
-      return -1;
-    }
-    i++; // '@'
-
-    if (!isIdentifierKind(getToken(i).kind)) {
-      return -1;
-    }
-    i = scanQualifiedName(i);
-    if (i < 0) {
-      return -1;
-    }
-
-    if (getToken(i).kind == LPAREN) {
-      int depth = 0;
-      while (true) {
-        final Token t = getToken(i);
-        if (t.kind == 0) {
-          return -1;
-        }
-        if (t.kind == LPAREN) {
-          depth++;
-        } else if (t.kind == RPAREN) {
-          depth--;
-          if (depth == 0) {
-            i++;
-            break;
-          }
-        }
-        i++;
-      }
-    }
-
-    return i;
-  }
-
-  private int scanQualifiedName(final int startIndex) {
-    int i = startIndex;
-    if (!isIdentifierKind(getToken(i).kind)) {
-      return -1;
-    }
-    i++;
-    while (getToken(i).kind == DOT) {
-      if (!isIdentifierKind(getToken(i + 1).kind)) {
-        return -1;
-      }
-      i += 2;
-    }
-    return i;
-  }
-
-  private int scanTypeLikePrefix(final int startIndex) {
-    int i = startIndex;
-    final int k = getToken(i).kind;
-
-    if (isPrimitiveTypeToken(k) || k == VOID) {
-      i++;
-    } else if (isIdentifierKind(k)) {
-      i = scanQualifiedName(i);
-      if (i < 0) {
-        return -1;
-      }
-    } else {
-      return -1;
-    }
-
-    i = scanTypeArgumentsIfPresent(i);
-    if (i < 0) {
-      return -1;
-    }
-
-    // a class of a parameterized class: Outer<A, B>.Inner<C>
-    while (getToken(i).kind == DOT && isIdentifierKind(getToken(i + 1).kind)) {
-      i = scanTypeArgumentsIfPresent(i + 2);
-      if (i < 0) {
-        return -1;
-      }
-    }
-
-    while (getToken(i).kind == LBRACKET && getToken(i + 1).kind == RBRACKET) {
-      i += 2;
-    }
-
-    return i;
-  }
-
-  private int scanTypeArgumentsIfPresent(final int startIndex) {
-    int i = startIndex;
-    if (getToken(i).kind != LT) {
-      return i;
-    }
-
-    int depth = 0;
-    while (true) {
-      final Token t = getToken(i);
-      if (t.kind == 0) {
-        return -1;
-      }
-
-      if (t.kind == LT) {
-        depth++;
-      } else if (t.kind == GT) {
-        depth = Math.max(0, depth - 1);
-        if (depth == 0) {
-          i++;
-          break;
-        }
-      } else if (t.kind == RSHIFT) {
-        depth = Math.max(0, depth - 2);
-        if (depth == 0) {
-          i++;
-          break;
-        }
-      } else if (t.kind == URSHIFT) {
-        depth = Math.max(0, depth - 3);
-        if (depth == 0) {
-          i++;
-          break;
-        }
-      }
-
-      i++;
-    }
-
-    return i;
-  }
-
-  private boolean isPrimitiveTypeToken(final Token t) {
-    if (t == null) {
-      return false;
-    }
-    return isPrimitiveTypeToken(t.kind);
-  }
-
-  private boolean isPrimitiveTypeToken(final int kind) {
-    return kind == BOOLEAN_KW
-        || kind == BYTE_KW
-        || kind == SHORT_KW
-        || kind == CHAR_KW
-        || kind == INT_KW
-        || kind == LONG_KW
-        || kind == FLOAT_KW
-        || kind == DOUBLE_KW;
-  }
-
-  private boolean isContextualWhenAhead(final int index) {
-    final Token t = getToken(index);
-    return t != null && isIdentifierKind(t.kind) && "when".equals(t.image);
-  }
-
-  private int scanPatternAhead(final int startIndex, final boolean requireBindingForTypePattern) {
-    int index = startIndex;
-    Token t;
-
-    index = skipTypeUseAnnotationsAhead(index);
-    if (index < 0) {
-      return -1;
-    }
-
-    t = getToken(index);
-    if (t == null) {
-      return -1;
-    }
-    if (t.kind == FINAL) {
-      index++;
-      index = skipTypeUseAnnotationsAhead(index);
-      if (index < 0) {
-        return -1;
-      }
-    }
-
-    t = getToken(index);
-    if (t == null) {
-      return -1;
-    }
-    if (isPrimitiveTypeToken(t)) {
-      index++;
-    } else if (isIdentifierKind(t.kind)) {
-      index = skipQualifiedNameWithTypeArgumentsAhead(index);
-      if (index < 0) {
-        return -1;
-      }
-    } else {
-      return -1;
-    }
-
-    index = skipArrayDimsAhead(index);
-    t = getToken(index);
-    if (t == null) {
-      return -1;
-    }
-
-    if (t.kind == LPAREN) {
-      index = scanRecordPatternComponentsAhead(index + 1);
-      if (index < 0) {
-        return -1;
-      }
-      t = getToken(index);
-      if (t == null || t.kind != RPAREN) {
-        return -1;
-      }
-      index++;
-      t = getToken(index);
-      if (t != null && isIdentifierKind(t.kind) && !"when".equals(t.image)) {
-        index++;
-      }
-      return index;
-    }
-
-    if (isIdentifierKind(t.kind)) {
-      return index + 1;
-    }
-
-    if (requireBindingForTypePattern) {
-      return -1;
-    }
-
-    return index;
-  }
-
-  private int scanRecordPatternComponentsAhead(final int startIndex) {
-    int index = startIndex;
-    Token t = getToken(index);
-
-    if (t == null) {
-      return -1;
-    }
-    if (t.kind == RPAREN) {
-      return index;
-    }
-
-    while (true) {
-      index = scanPatternAhead(index, true);
-      if (index < 0) {
-        return -1;
-      }
-      t = getToken(index);
-      if (t == null) {
-        return -1;
-      }
-      if (t.kind == COMMA) {
-        index++;
-        continue;
-      }
-      return index;
-    }
-  }
-
-  private boolean isSwitchPatternLabelAhead() {
-    return scanPatternAhead(1, true) > 0;
-  }
-
-  private boolean isEnhancedForAhead() {
-    int index = 1;
-
-    index = skipTypeUseAnnotationsAhead(index);
-    if (index < 0) {
-      return false;
-    }
-
-    /* Support optional modifiers (at least "final") before the element type, and
-       allow type-use annotations again after them (for example: final @TypeUse Entry<...> e : ...). */
-    while (true) {
-      final Token m = getToken(index);
-      if (m == null) {
-        return false;
-      }
-      if (m.kind != FINAL) {
-        break;
-      }
-      index++;
-
-      index = skipTypeUseAnnotationsAhead(index);
-      if (index < 0) {
-        return false;
-      }
-    }
-
-    final Token first = getToken(index);
-    if (first == null) {
-      return false;
-    }
-
-    if (isPrimitiveTypeToken(first)) {
-      index++;
-    } else if (isIdentifierKind(first.kind)) {
-      index = skipQualifiedNameWithTypeArgumentsAhead(index);
-      if (index < 0) {
-        return false;
-      }
-    } else {
-      return false;
-    }
-
-    index = skipArrayDimsAhead(index);
-
-    final Token next = getToken(index);
-    if (next == null) {
-      return false;
-    }
-
-    if (next.kind == LPAREN) {
-      index = scanRecordPatternComponentsAhead(index + 1);
-      if (index < 0) {
-        return false;
-      }
-      final Token rparen = getToken(index);
-      if (rparen == null || rparen.kind != RPAREN) {
-        return false;
-      }
-      index++;
-      final Token patternVar = getToken(index);
-      if (patternVar != null && isIdentifierKind(patternVar.kind)) {
-        index++;
-      }
-      final Token colon = getToken(index);
-      return colon != null && colon.kind == COLON;
-    }
-
-    if (!isIdentifierKind(next.kind)) {
-      return false;
-    }
-    index++;
-
-    index = skipArrayDimsAhead(index);
-
-    final Token colon = getToken(index);
-    return colon != null && colon.kind == COLON;
-  }
-
-  private int skipQualifiedNameWithTypeArgumentsAhead(final int startIndex) {
-    int index = skipTypeUseAnnotationsAhead(startIndex);
-
-    Token t = getToken(index);
-    if (t == null || !isIdentifierKind(t.kind)) {
-      return -1;
-    }
-    index++;
-
-    index = skipTypeArgumentsAhead(index);
-    if (index < 0) {
-      return -1;
-    }
-
-    while (true) {
-      index = skipTypeUseAnnotationsAhead(index);
-
-      final Token dot = getToken(index);
-      if (dot == null || dot.kind != DOT) {
-        break;
-      }
-      index++;
-
-      index = skipTypeUseAnnotationsAhead(index);
-
-      t = getToken(index);
-      if (t == null || !isIdentifierKind(t.kind)) {
-        return -1;
-      }
-      index++;
-
-      index = skipTypeArgumentsAhead(index);
-      if (index < 0) {
-        return -1;
-      }
-    }
-
-    return index;
-  }
-
-  private int skipTypeArgumentsAhead(final int startIndex) {
-    Token t = getToken(startIndex);
-    if (t == null || t.kind != LT) {
-      return startIndex;
-    }
-
-    int index = startIndex;
-    int depth = 0;
-
-    while (true) {
-      t = getToken(index);
-      if (t == null || t.kind == 0) {
-        return -1;
-      }
-
-      if (t.kind == LT) {
-        depth++;
-      } else if (t.kind == GT) {
-        depth--;
-      } else if (t.kind == RSHIFT) {
-        depth -= 2;
-      } else if (t.kind == URSHIFT) {
-        depth -= 3;
-      }
-
-      index++;
-
-      if (depth <= 0) {
-        return index;
-      }
-    }
-  }
-
-  private boolean isTryResourceDeclarationAhead() {
-    int i = 1;
-
-    i = skipLeadingAnnotations(i);
-    if (i < 0) {
-      return false;
-    }
-
-    while (getToken(i).kind == FINAL) {
-      i++;
-      i = skipLeadingAnnotations(i);
-      if (i < 0) {
-        return false;
-      }
-    }
-
-    i = scanTypeLikePrefix(i);
-    if (i < 0) {
-      return false;
-    }
-
-    if (!isIdentifierKind(getToken(i).kind)) {
-      return false;
-    }
-    i++;
-
-    return getToken(i).kind == ASSIGN;
-  }
-
-  private int skipArrayDimsAhead(final int startIndex) {
-    int index = startIndex;
-
-    while (true) {
-      final Token lb = getToken(index);
-      final Token rb = getToken(index + 1);
-
-      if (lb == null || rb == null) {
-        return index;
-      }
-      if (lb.kind == LBRACKET && rb.kind == RBRACKET) {
-        index += 2;
-        continue;
-      }
-      return index;
-    }
-  }
-
-  private int skipTypeUseAnnotationsAhead(final int startIndex) {
-    int index = startIndex;
-
-    while (true) {
-      final Token at = getToken(index);
-      if (at == null || at.kind != AT) {
-        return index;
-      }
-      index++;
-
-      Token t = getToken(index);
-      if (t == null || !isIdentifierKind(t.kind)) {
-        return -1;
-      }
-      index++;
-
-      while (true) {
-        final Token dot = getToken(index);
-        final Token id = getToken(index + 1);
-        if (dot != null && id != null && dot.kind == DOT && isIdentifierKind(id.kind)) {
-          index += 2;
-        } else {
-          break;
-        }
-      }
-
-      final Token lp = getToken(index);
-      if (lp != null && lp.kind == LPAREN) {
-        int depth = 0;
-        while (true) {
-          t = getToken(index);
-          if (t == null) {
-            return -1;
-          }
-          if (t.kind == LPAREN) {
-            depth++;
-          } else if (t.kind == RPAREN) {
-            depth--;
-          }
-          index++;
-          if (depth == 0) {
-            break;
-          }
-        }
-      }
-    }
-  }
-
-  private boolean isCastAhead() {
-    int index = 1;
-
-    final Token lp = getToken(index);
-    if (lp == null || lp.kind != LPAREN) {
-      return false;
-    }
-    index++;
-
-    index = skipTypeUseAnnotationsAhead(index);
-    if (index < 0) {
-      return false;
-    }
-
-    final Token first = getToken(index);
-    if (first == null) {
-      return false;
-    }
-
-    final boolean primitiveCast;
-    if (isPrimitiveTypeToken(first)) {
-      primitiveCast = true;
-      index++;
-    } else if (isIdentifierKind(first.kind)) {
-      primitiveCast = false;
-      index = skipQualifiedNameWithTypeArgumentsAhead(index);
-      if (index < 0) {
-        return false;
-      }
-    } else {
-      return false;
-    }
-
-    index = skipArrayDimsAhead(index);
-
-    if (!primitiveCast) {
-      Token amp = getToken(index);
-      while (amp != null && amp.kind == AMP) {
-        index++;
-
-        index = skipTypeUseAnnotationsAhead(index);
-        if (index < 0) {
-          return false;
-        }
-
-        final Token boundFirst = getToken(index);
-        if (boundFirst == null || !isIdentifierKind(boundFirst.kind)) {
-          return false;
-        }
-
-        index = skipQualifiedNameWithTypeArgumentsAhead(index);
-        if (index < 0) {
-          return false;
-        }
-
-        index = skipArrayDimsAhead(index);
-        amp = getToken(index);
-      }
-    }
-
-    final Token rp = getToken(index);
-    if (rp == null || rp.kind != RPAREN) {
-      return false;
-    }
-    index++;
-
-    final Token after = getToken(index);
-    if (after == null) {
-      return false;
-    }
-
-    if (primitiveCast) {
-      return isUnaryExpressionStartToken(after);
-    }
-    return isUnaryExpressionNotPlusMinusStartToken(after);
+  private boolean isContextualWhenAhead() {
+    final Token t = getToken(1);
+    return t.kind == IDENTIFIER && "when".equals(t.image);
   }
 
   /** The annotations of the declaration followed by the ones written in front of the ellipsis, which are on the type (the array of the arguments) */
@@ -995,75 +281,12 @@ public class JdJavaSourceParser
     return all;
   }
 
-  /** @return true for a cast to a primitive type: '(int) x', '(long[]) x' */
-  private boolean isPrimitiveCastAhead() {
-    int index = 1;
-    final Token lp = getToken(index);
-
-    if (lp == null || lp.kind != LPAREN) {
-      return false;
-    }
-    index = skipTypeUseAnnotationsAhead(index + 1);
-    if (index < 0) {
-      return false;
-    }
-
-    final Token first = getToken(index);
-
-    if (first == null || !isPrimitiveTypeToken(first)) {
-      return false;
-    }
-    index = skipArrayDimsAhead(index + 1);
-
-    final Token rp = getToken(index);
-
-    return rp != null && rp.kind == RPAREN && isUnaryExpressionStartToken(getToken(index + 1));
-  }
-
-  private boolean isUnaryExpressionStartToken(final Token t) {
-    if (t == null) {
-      return false;
-    }
-
-    final int k = t.kind;
-
-    if (k == BANG || k == TILDE || k == PLUS || k == MINUS || k == INC || k == DEC) {
-      return true;
-    }
-
-    if (k == LPAREN || k == NEW || k == THIS || k == SUPER || k == SWITCH) {
-      return true;
-    }
-
-    if (isIdentifierKind(k)) {
-      return true;
-    }
-
-    return k == INT_LITERAL
-        || k == LONG_LITERAL
-        || k == FLOAT_LITERAL
-        || k == DOUBLE_LITERAL
-        || k == CHAR_LITERAL
-        || k == STRING_LITERAL
-        || k == TEXT_BLOCK_LITERAL
-        || k == TRUE
-        || k == FALSE
-        || k == NULL;
-  }
-
-  private boolean isUnaryExpressionNotPlusMinusStartToken(final Token t) {
-    if (!isUnaryExpressionStartToken(t)) {
-      return false;
-    }
-    return t.kind != PLUS && t.kind != MINUS;
-  }
-
 }
 PARSER_END(JdJavaSourceParser)
 
 /* -------------------- LEXER -------------------- */
 
-< DEFAULT, IN_TYPE_ARGS >
+< DEFAULT >
 SKIP :
 {
   " "
@@ -1073,7 +296,7 @@ SKIP :
 | "\n"
 }
 
-< DEFAULT, IN_TYPE_ARGS >
+< DEFAULT >
 SKIP :
 {
   < LINE_COMMENT :
@@ -1092,12 +315,6 @@ SKIP :
   "/*" : IN_BLOCK_COMMENT
 }
 
-< IN_TYPE_ARGS >
-SKIP :
-{
-  "/*" : IN_BLOCK_COMMENT_IN_TYPE_ARGS
-}
-
 < IN_BLOCK_COMMENT >
 SKIP :
 {
@@ -1105,16 +322,9 @@ SKIP :
 | < ~[] >
 }
 
-< IN_BLOCK_COMMENT_IN_TYPE_ARGS >
-SKIP :
-{
-  "*/" : IN_TYPE_ARGS
-| < ~[] >
-}
-
 /* -------------------- NUMERIC LITERALS -------------------- */
 
-< DEFAULT, IN_TYPE_ARGS >
+< DEFAULT >
 TOKEN :
 {
   /* digits */
@@ -1211,7 +421,7 @@ TOKEN :
 
 /* -------------------- STRING / CHAR LITERALS -------------------- */
 
-< DEFAULT, IN_TYPE_ARGS >
+< DEFAULT >
 TOKEN :
 {
   /* octal escape after backslash: \0 .. \377 */
@@ -1266,7 +476,7 @@ TOKEN :
 }
 
 /* keywords */
-< DEFAULT, IN_TYPE_ARGS >
+< DEFAULT >
 TOKEN :
 {
   < PACKAGE : "package" >
@@ -1330,7 +540,7 @@ TOKEN :
 }
 
 /* modifiers */
-< DEFAULT, IN_TYPE_ARGS >
+< DEFAULT >
 TOKEN :
 {
   < PUBLIC : "public" >
@@ -1346,7 +556,7 @@ TOKEN :
 }
 
 /* punctuation/operators */
-< DEFAULT, IN_TYPE_ARGS >
+< DEFAULT >
 TOKEN :
 {
   < LPAREN : "(" >
@@ -1400,11 +610,25 @@ TOKEN :
 <DEFAULT>
 TOKEN :
 {
+  /* Keep the shift prefix kind, but expose one closing angle at a time.
+     Lookahead and parsing must see the same tokens, including in nested generic types. */
   < RSHIFT : ">>" >
+  {
+    input_stream.backup(1);
+    matchedToken.image = ">";
+    matchedToken.endLine = matchedToken.beginLine;
+    matchedToken.endColumn = matchedToken.beginColumn;
+  }
 | < URSHIFT : ">>>" >
+  {
+    input_stream.backup(2);
+    matchedToken.image = ">";
+    matchedToken.endLine = matchedToken.beginLine;
+    matchedToken.endColumn = matchedToken.beginColumn;
+  }
 }
 
-< DEFAULT, IN_TYPE_ARGS >
+< DEFAULT >
 TOKEN :
 {
   < IDENTIFIER : ([ "A"-"Z", "a"-"z", "_", "$" ]) ([ "A"-"Z", "a"-"z", "0"-"9", "_", "$" ])* >
@@ -2312,11 +1536,7 @@ MemberDeclaration MemberAfterPreamble(BaseAnnotationReference anns, List<String>
       return (MemberDeclaration) nested;
     }
   |
-    /*
-      Method or field (non-generic).
-      We must not use LOOKAHEAD(TypeRef() ...) because lookahead does not run the
-      right-angle splitting actions for >> / >>> inside nested generics.
-    */
+    /* Method or field (non-generic). */
     t = TypeRef()
     (
       /* Method */
@@ -2859,6 +2079,44 @@ Types TypeList() :
   }
 }
 
+/* A switch pattern must have a binding or a record component list.
+   Unlike PatternOne, this prefix cannot accept a bare type during lookahead. */
+void BoundPatternPrefix() :
+{}
+{
+  ModifiersOpt()
+  NonVoidTypeRef()
+  (
+    RecordPatternPrefix()
+  |
+    IdentifierToken()
+  )
+}
+
+void RecordPatternPrefix() :
+{}
+{
+  <LPAREN>
+  (
+    BoundPatternPrefix() ( <COMMA> BoundPatternPrefix() )*
+  )?
+  <RPAREN>
+  ( LOOKAHEAD(IdentifierToken(), { !isContextualWhenAhead() }) IdentifierToken() )?
+}
+
+void EnhancedForPrefix() :
+{}
+{
+  ModifiersOpt()
+  NonVoidTypeRef()
+  (
+    RecordPatternPrefix()
+  |
+    IdentifierToken() ArrayDimsOpt()
+  )
+  <COLON>
+}
+
 Pattern PatternOne(final boolean requireBindingForTypePattern) :
 {
   List<String> mods;
@@ -2914,7 +2172,7 @@ RecordPattern RecordPatternAfterType(Type t) :
     )*
   )?
   <RPAREN>
-  (LOOKAHEAD( { getToken(1) != null && isIdentifierKind(getToken(1).kind) && !isContextualWhenAhead(1) } ) nameTok = IdentifierToken())?
+  (LOOKAHEAD(IdentifierToken(), { !isContextualWhenAhead() }) nameTok = IdentifierToken())?
   {
     return new RecordPattern(t, componentPatterns, nameTok == null ? null : nameTok.image);
   }
@@ -3175,24 +2433,21 @@ List<Statement> BlockStatementsUntilRbrace() :
   BaseStatement inner;
 }
 {
-  {
-    while (getToken(1).kind != RBRACE)
+  (
+    LOOKAHEAD(<LBRACE>)
+    inner = BlockAsStatements()
     {
-      if (getToken(1).kind == LBRACE)
+      appendBaseStatement(list, inner);
+    }
+  |
+    st = StatementNoBlock()
+    {
+      if (st != null)
       {
-        inner = BlockAsStatements();
-        appendBaseStatement(list, inner);
-      }
-      else
-      {
-        st = StatementNoBlock();
-        if (st != null)
-        {
-          list.add(st);
-        }
+        list.add(st);
       }
     }
-  }
+  )*
   {
     return list;
   }
@@ -3207,6 +2462,14 @@ Statement Statement() :
   {
     return st;
   }
+}
+
+void VariableDeclarationPrefix() :
+{}
+{
+  ModifiersOpt()
+  NonVoidTypeRef()
+  IdentifierToken()
 }
 
 void LocalTypeDeclarationPrefix() :
@@ -3295,7 +2558,7 @@ Statement StatementNoBlock() :
       return new ThrowStatement(e);
     }
   |
-    LOOKAHEAD( { isInSwitchExpression() && getToken(1).kind == YIELD } )
+    LOOKAHEAD(<YIELD>, { isInSwitchExpression() })
     t = <YIELD> e = Expression() <SEMI>
     {
       return new YieldExpressionStatement(consumeLineNumber(t), e);
@@ -3329,7 +2592,7 @@ Statement StatementNoBlock() :
   |
     t = <FOR> <LPAREN>
     (
-      LOOKAHEAD( { isEnhancedForAhead() } )
+      LOOKAHEAD(EnhancedForPrefix())
       localAnns = AnnotationsOpt()
       mods = ModifiersOpt()
       {
@@ -3494,7 +2757,7 @@ Statement StatementNoBlock() :
       return decl;
     }
   |
-    LOOKAHEAD( { isLocalVariableDeclarationAhead() } )
+    LOOKAHEAD( VariableDeclarationPrefix() ( <ASSIGN> | <COMMA> | <SEMI> | <LBRACKET> ) )
     mods = ModifiersOpt()
     {
       ensureOnlyFinalModifier(mods, "Local variables");
@@ -3521,12 +2784,14 @@ Statement StatementNoBlock() :
 BaseStatement StatementAsStatements() :
 {
   Statement st;
+  BaseStatement block;
 }
 {
   (
     LOOKAHEAD(<LBRACE>)
+    block = BlockAsStatements()
     {
-      return BlockAsStatements();
+      return block;
     }
   |
     st = StatementNoBlock()
@@ -3543,7 +2808,7 @@ ForInitResult ForInitOpt() :
 }
 {
   (
-    LOOKAHEAD( { isLocalVariableDeclarationAhead() } )
+    LOOKAHEAD( VariableDeclarationPrefix() ( <ASSIGN> | <COMMA> | <SEMI> | <LBRACKET> ) )
     decl = ForInitLocalVariableDeclaration()
     {
       return new ForInitResult(decl, null);
@@ -3745,7 +3010,7 @@ SwitchStatement.Block SwitchStatementBlockOne() :
 {
   labels = SwitchStatementLabels()
   (
-    LOOKAHEAD( { isContextualWhenAhead(1) } )
+    LOOKAHEAD( { isContextualWhenAhead() } )
     whenCondition = SwitchWhenCondition()
     (
       <ARROW>
@@ -3876,7 +3141,7 @@ SwitchStatement.Label SwitchStatementCaseLabelOne() :
 }
 {
   (
-    LOOKAHEAD( { isSwitchPatternLabelAhead() } )
+    LOOKAHEAD(BoundPatternPrefix())
     p = PatternOne(true)
     {
       return new SwitchStatement.PatternLabel(p);
@@ -3965,7 +3230,7 @@ TryStatement.Resource TryResourceOne() :
 }
 {
   (
-    LOOKAHEAD( { isTryResourceDeclarationAhead() } )
+    LOOKAHEAD(VariableDeclarationPrefix() <ASSIGN>)
     anns = AnnotationsOpt()
     mods = ModifiersOpt()
     {
@@ -4084,13 +3349,7 @@ Expression Expression() :
 }
 {
   (
-    LOOKAHEAD( { isLambdaExplicitParameterListAhead() } )
-    e = LambdaExpression()
-  |
-    LOOKAHEAD(LambdaParametersLookahead())
-    e = LambdaExpression()
-  |
-    LOOKAHEAD(LambdaSingleParamLookahead())
+    LOOKAHEAD(LambdaExpressionPrefix())
     e = LambdaExpression()
   |
     e = AssignmentExpression()
@@ -4160,7 +3419,7 @@ List<String> LambdaParametersOpt() :
     lambdaParameterTypes = null;
   }
   (
-    LOOKAHEAD( { isLambdaExplicitParameterAhead() } )
+    LOOKAHEAD(LambdaExplicitParameterName())
     names = LambdaExplicitParameterNamesOpt()
   |
     names = LambdaParameterNamesOpt()
@@ -4439,18 +3698,28 @@ Expression ShiftExpression() :
   Expression e;
   Expression r;
   Token op;
+  String operator;
 }
 {
   e = AdditiveExpression()
   (
     (
       op = <LSHIFT>
-    | op = <RSHIFT>
-    | op = <URSHIFT>
+      {
+        operator = "<<";
+      }
+    | op = <RSHIFT> <GT>
+      {
+        operator = ">>";
+      }
+    | op = <URSHIFT> <RSHIFT> <GT>
+      {
+        operator = ">>>";
+      }
     )
     r = AdditiveExpression()
     {
-      e = new BinaryOperatorExpression(consumeLineNumber(op), TYPE_UNDEFINED_OBJECT, e, op.image, r);
+      e = new BinaryOperatorExpression(consumeLineNumber(op), TYPE_UNDEFINED_OBJECT, e, operator, r);
     }
   )*
   {
@@ -4505,6 +3774,47 @@ Expression MultiplicativeExpression() :
   }
 }
 
+void ReferenceCastType() :
+{}
+{
+  ( Annotation() )* ReferenceType() ArrayDimsOpt()
+}
+
+/* These prefixes distinguish casts from parenthesized expressions without
+   speculatively parsing the operand or consuming a switch rule's arrow. */
+void UnaryExpressionStart() :
+{}
+{
+  <PLUS>
+| <MINUS>
+| UnaryExpressionNotPlusMinusStart()
+}
+
+void UnaryExpressionNotPlusMinusStart() :
+{}
+{
+  <BANG>
+| <TILDE>
+| <INC>
+| <DEC>
+| <LPAREN>
+| <NEW>
+| <THIS>
+| <SUPER>
+| <SWITCH>
+| IdentifierToken()
+| <INT_LITERAL>
+| <LONG_LITERAL>
+| <FLOAT_LITERAL>
+| <DOUBLE_LITERAL>
+| <CHAR_LITERAL>
+| <STRING_LITERAL>
+| <TEXT_BLOCK_LITERAL>
+| <TRUE>
+| <FALSE>
+| <NULL>
+}
+
 Expression UnaryExpression() :
 {
   Token op;
@@ -4529,23 +3839,17 @@ Expression UnaryExpression() :
     }
   |
     /* A cast to a primitive type has no lambda for operand: in 'case (int) A -> 1' the arrow is the one of the case */
-    LOOKAHEAD( { isPrimitiveCastAhead() } )
+    LOOKAHEAD( <LPAREN> ( Annotation() )* PrimitiveTypeBase() ArrayDimsOpt() <RPAREN> UnaryExpressionStart() )
     op = <LPAREN> t = TypeRef() <RPAREN> e = UnaryExpression()
     {
       ln = consumeLineNumber(op);
       return new CastExpression(ln, t, e, true, false);
     }
   |
-    LOOKAHEAD( { isCastAhead() } )
+    LOOKAHEAD( <LPAREN> ReferenceCastType() ( <AMP> ReferenceCastType() )* <RPAREN> UnaryExpressionNotPlusMinusStart() )
     op = <LPAREN> t = TypeRef() ( <AMP> TypeRef() )* <RPAREN>
     (
-      LOOKAHEAD( { isLambdaExplicitParameterListAhead() } )
-      e = LambdaExpression()
-    |
-      LOOKAHEAD(LambdaParametersLookahead())
-      e = LambdaExpression()
-    |
-      LOOKAHEAD(LambdaSingleParamLookahead())
+      LOOKAHEAD(LambdaExpressionPrefix())
       e = LambdaExpression()
     |
       e = UnaryExpression()
@@ -5012,7 +4316,7 @@ SwitchExpression.Rule SwitchExpressionRule() :
 {
   labels = SwitchExpressionLabels()
   (
-    LOOKAHEAD( { isContextualWhenAhead(1) } )
+    LOOKAHEAD( { isContextualWhenAhead() } )
     whenCondition = SwitchWhenCondition()
   |
     {
@@ -5100,7 +4404,7 @@ SwitchExpression.Label SwitchExpressionCaseLabelOne() :
 }
 {
   (
-    LOOKAHEAD( { isSwitchPatternLabelAhead() } )
+    LOOKAHEAD(BoundPatternPrefix())
     p = PatternOne(true)
     {
       return new SwitchExpression.PatternLabel(p);
@@ -5260,27 +4564,45 @@ Expressions NewArrayDimensions() :
     dims.add(e);
   }
   <RBRACKET>
-  (
-    LOOKAHEAD( { isArrayDimExpressionAhead() } )
-    <LBRACKET>
-    e = Expression()
-    {
-      dims.add(e);
-    }
-    <RBRACKET>
-  )*
-  (
-    LOOKAHEAD(2)
-    <LBRACKET> <RBRACKET>
-    {
-      dims.add(NoExpression.NO_EXPRESSION);
-    }
-  )*
+  NewArrayDimensionTail(dims)
   {
     Expressions es = new Expressions(dims.size());
     es.addAll(dims);
     return es;
   }
+}
+
+/* Once an unsized dimension is encountered, only further unsized
+   dimensions belong to the array creation expression. */
+void NewArrayDimensionTail(Expressions dims) :
+{
+  Expression e;
+}
+{
+  (
+    LOOKAHEAD(<LBRACKET>)
+    <LBRACKET>
+    (
+      <RBRACKET>
+      {
+        dims.add(NoExpression.NO_EXPRESSION);
+      }
+      (
+        LOOKAHEAD(2)
+        <LBRACKET> <RBRACKET>
+        {
+          dims.add(NoExpression.NO_EXPRESSION);
+        }
+      )*
+    |
+      e = Expression()
+      {
+        dims.add(e);
+      }
+      <RBRACKET>
+      NewArrayDimensionTail(dims)
+    )
+  )?
 }
 
 BaseExpression ArgumentsAsExpressions() :
@@ -5308,18 +4630,17 @@ BaseExpression ArgumentsAsExpressions() :
   }
 }
 
-void LambdaSingleParamLookahead() :
+void LambdaExpressionPrefix() :
 {}
 {
   IdentifierToken() <ARROW>
-}
-
-void LambdaParametersLookahead() :
-{}
-{
+|
   <LPAREN>
   (
-    IdentifierToken() (<COMMA> IdentifierToken())*
+    LOOKAHEAD(LambdaExplicitParameterName())
+    LambdaExplicitParameterName() ( <COMMA> LambdaExplicitParameterName() )*
+  |
+    IdentifierToken() ( <COMMA> IdentifierToken() )*
   )?
   <RPAREN> <ARROW>
 }
@@ -5392,9 +4713,6 @@ BaseTypeParameter TypeParametersOpt(Set<String> declaredNames) :
 {
   (
     <LT>
-    {
-      onTypeArgStart();
-    }
     tp = TypeParameterDecl(declaredNames)
     {
       first = tp;
@@ -5412,7 +4730,6 @@ BaseTypeParameter TypeParametersOpt(Set<String> declaredNames) :
     )*
     gtTok = RightAngleToken()
     {
-      onTypeArgEnd();
       return (list == null) ? first : list;
     }
   )
@@ -5488,14 +4805,10 @@ BaseTypeArgument TypeArgumentsOpt() :
 {
   (
     <LT>
-    {
-      onTypeArgStart();
-    }
     (
-      LOOKAHEAD(<GT>)
-      gtTok = <GT>
+      LOOKAHEAD(RightAngleToken())
+      gtTok = RightAngleToken()
       {
-        onTypeArgEnd();
         return DiamondTypeArgument.DIAMOND;
       }
     |
@@ -5516,7 +4829,6 @@ BaseTypeArgument TypeArgumentsOpt() :
       )*
       gtTok = RightAngleToken()
       {
-        onTypeArgEnd();
         return (list == null) ? first : list;
       }
     )
@@ -5561,7 +4873,12 @@ Token RightAngleToken() :
   Token t;
 }
 {
-    t = <GT>     { return t; }
-  | t = <RSHIFT> { splitShiftTokenAsRightAngles(t, 2); return t; }
-  | t = <URSHIFT>{ splitShiftTokenAsRightAngles(t, 3); return t; }
+  (
+    t = <GT>
+  | t = <RSHIFT>
+  | t = <URSHIFT>
+  )
+  {
+    return t;
+  }
 }

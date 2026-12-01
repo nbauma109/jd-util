@@ -53,6 +53,125 @@ public class ParserRealignerTest implements DefaultTest {
     }
 
     @Test
+    public void testNestedGenericClosersAndShiftOperatorsRoundTrip() throws ParseException {
+        String source = """
+                class Sample {
+                    <T extends Comparable<java.util.List<T>>> void declarations() {
+                        java.util.Map<String, java.util.List<java.util.List<Integer>>> nested = null;
+                        java.util.List<java.util.List<Integer> /* closing angle */ > spaced = null;
+                    }
+                    int signed(int value) { return value >> 1; }
+                    int unsigned(int value) { return value >>> 1; }
+                    int left(int value) { return value << 1; }
+                    int assignments(int value) {
+                        value >>= 1;
+                        value >>>= 1;
+                        value <<= 1;
+                        return value;
+                    }
+                    boolean relational(int value) {
+                        return value > 1 && value >= 1 && value < 10 && value <= 10;
+                    }
+                }
+                """;
+
+        String actual = new ParserRealigner().realign(source);
+
+        assertTrue(actual, actual.contains("return value >> 1"));
+        assertTrue(actual, actual.contains("return value >>> 1"));
+        assertTrue(actual, actual.contains("return value << 1"));
+        assertTrue(actual, actual.contains("value >>= 1"));
+        assertTrue(actual, actual.contains("value >>>= 1"));
+        assertTrue(actual, actual.contains("value <<= 1"));
+        assertTrue(actual, actual.contains("value > 1"));
+        assertTrue(actual, actual.contains("value >= 1"));
+        assertTrue(actual, actual.contains("value < 10"));
+        assertTrue(actual, actual.contains("value <= 10"));
+        JdJavaSourceParser.parse(actual);
+    }
+
+    @Test
+    public void testNestedGenericDeclarationAndExpressionPrefixes() throws ParseException {
+        JdJavaSourceParser.parse("""
+                class Sample {
+                    static class Resource<T> implements AutoCloseable {
+                        public void close() {}
+                    }
+                    void run(Object value, Iterable<java.util.List<java.util.List<String>>> values)
+                            throws Exception {
+                        java.util.List<java.util.List<String>> local = null;
+                        for (java.util.List<java.util.List<String>> item : values) {}
+                        for (java.util.List<java.util.List<String>> item = local; item != null; item = null) {}
+                        try (Resource<java.util.List<java.util.List<String>>> resource = null;) {}
+                        Object cast = (java.util.List<java.util.List<String>>) value;
+                        use((java.util.List<java.util.List<String>> item) -> item);
+                        use((java.util.List<java.util.List<String>> first, int second) -> first);
+                        use((first, second) -> first);
+                        use(() -> value);
+                        use(java.util.ArrayList<java.util.List<String>>::new);
+                        int result = (1 + 2) * 3;
+                        int primitiveCast = (int) -result;
+                        int difference = (result) - 1;
+                        int sum = (result) + 1;
+                        int[][][] array = new int[1][2][];
+                    }
+                }
+                """);
+    }
+
+    @Test
+    public void testNestedRecordPatternsAndContextualGuard() throws ParseException {
+        JdJavaSourceParser.parse("""
+                class Sample {
+                    record Box<T>(T value) {}
+                    record Point(int x, int y) {}
+                    record Wrapper(Point point) {}
+                    int describe(Object value) {
+                        int when = 1;
+                        switch (value) {
+                            case Wrapper(Point(int x, int y)) when x > y -> when = x;
+                            default -> when = 0;
+                        }
+                        return switch (value) {
+                            case Box<java.util.List<String>>(java.util.List<String> items)
+                                when items.size() > 0 -> items.size();
+                            case Wrapper(Point(int x, int y)) when x > y -> x;
+                            default -> when;
+                        };
+                    }
+                    int describe(int value) {
+                        return switch (value) {
+                            case (int) 1 -> 1;
+                            default -> 0;
+                        };
+                    }
+                }
+                """);
+    }
+
+    @Test
+    public void testRejectSeparatedRightShiftOperators() {
+        assertThrows(ParseException.class, () -> JdJavaSourceParser.parse(
+                "class Sample { int shift(int value) { return value > > 1; } }"));
+        assertThrows(ParseException.class, () -> JdJavaSourceParser.parse(
+                "class Sample { int shift(int value) { return value > /* gap */ > 1; } }"));
+        assertThrows(ParseException.class, () -> JdJavaSourceParser.parse(
+                "class Sample { int shift(int value) { return value >> > 1; } }"));
+    }
+
+    @Test
+    public void testUnicodeEscapedRightAnglesRoundTrip() throws ParseException {
+        String closingAngle = "\\u003e";
+        String source = "class Sample { java.util.List<java.util.List<String" + closingAngle + closingAngle
+                + " nested; int shift(int value) { return value " + closingAngle + closingAngle + " 1; } }";
+
+        String actual = new ParserRealigner().realign(source);
+
+        assertTrue(actual, actual.contains("return value >> 1"));
+        JdJavaSourceParser.parse(actual);
+    }
+
+    @Test
     public void testRealignCompact() throws IOException, URISyntaxException, ParseException {
         testParseRealign("/txt/TestCompact_input.txt", "/txt/TestCompact_output.txt");
     }
