@@ -289,7 +289,7 @@ jobs:
           ref: master
           path: downstream
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: jd-util-candidate
           path: candidate
