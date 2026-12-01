@@ -319,7 +319,7 @@ jobs:
           for repository in jd-core jd-core-v0; do
             pom="downstream-$repository/pom.xml"
             core_version=$(python3 -c 'import sys; import xml.etree.ElementTree as ET; print(ET.parse(sys.argv[1]).findtext("{http://maven.apache.org/POM/4.0.0}version"))' "$pom")
-            mvn -B -ntp -f "$pom" -Dmaven.test.skip=true package
+            mvn -B -ntp -f "$pom" -Dmaven.test.skip=true -Dmaven.javadoc.skip=true package
             mvn -B -ntp install:install-file \
               -Dfile="$GITHUB_WORKSPACE/downstream-$repository/target/$repository-$core_version.jar" \
               -DpomFile="$pom"
