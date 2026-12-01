@@ -63,10 +63,10 @@ public class ParserRealignerTest implements DefaultTest {
 
     @Test
     public void testGrammarResourceSeparators() throws ParseException {
-        assertNotNull(JdJavaSourceParser.parse("""
+        assertEquals("Sample", JdJavaSourceParser.parse("""
             class Sample { void run(AutoCloseable first, AutoCloseable second) \
             throws Exception { try (first) {} try (first;) {} \
-            try (first; second) {} try (first; second;) {} } }"""));
+            try (first; second) {} try (first; second;) {} } }""").getInternalTypeName());
     }
 
     @Test(expected = ParseException.class)
@@ -115,7 +115,7 @@ public class ParserRealignerTest implements DefaultTest {
 
     @Test
     public void testNestedGenericDeclarationAndExpressionPrefixes() throws ParseException {
-        assertNotNull(JdJavaSourceParser.parse("""
+        assertEquals("Sample", JdJavaSourceParser.parse("""
                 class Sample {
                     static class Resource<T> implements AutoCloseable {
                         public void close() {}
@@ -139,12 +139,12 @@ public class ParserRealignerTest implements DefaultTest {
                         int[][][] array = new int[1][2][];
                     }
                 }
-                """));
+                """).getInternalTypeName());
     }
 
     @Test
     public void testNestedRecordPatternsAndContextualGuard() throws ParseException {
-        assertNotNull(JdJavaSourceParser.parse("""
+        assertEquals("Sample", JdJavaSourceParser.parse("""
                 class Sample {
                     record Box<T>(T value) {}
                     record Point(int x, int y) {}
@@ -169,7 +169,7 @@ public class ParserRealignerTest implements DefaultTest {
                         };
                     }
                 }
-                """));
+                """).getInternalTypeName());
     }
 
     @Test
