@@ -71,6 +71,7 @@ jobs:
         verbose: true
 
   sonar-parity:
+    needs: prepare
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     continue-on-error: true
@@ -95,15 +96,12 @@ jobs:
 
     - name: Configure Maven repositories
       run: install -D .github/maven-settings.xml "$HOME/.m2/settings.xml"
-    - name: Check out pinned static analysis plugin
-      uses: actions/checkout@v7
+    - name: Restore prepared Maven repository
+      uses: actions/cache/restore@v6
       with:
-        repository: nbauma109/static-analysis-maven-plugin
-        ref: eb967386f739843fd1ba288c8ebed2a804befb0c
-        path: static-analysis-plugin
-        persist-credentials: false
-    - name: Install pinned static analysis plugin
-      run: mvn -B -ntp -f static-analysis-plugin/pom.xml -DskipTests -Dgpg.skip=true install
+        path: ~/.m2/repository
+        key: ${{ needs.prepare.outputs.cache-key }}
+        fail-on-cache-miss: true
 
     - name: Analyze unchanged master and pull request with the local plugin
       continue-on-error: true
