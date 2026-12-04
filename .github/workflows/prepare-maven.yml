@@ -40,7 +40,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: nbauma109/static-analysis-maven-plugin
-          ref: 9ac058af349e82a1ebacf89dabeeded9545b2df4
+          ref: eb967386f739843fd1ba288c8ebed2a804befb0c
           path: static-analysis-plugin
           persist-credentials: false
       - name: Install pinned static analysis plugin
