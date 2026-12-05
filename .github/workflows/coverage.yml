@@ -60,11 +60,14 @@ jobs:
     - name: Build with Maven
       run: mvn -B test jacoco:report --no-transfer-progress
 
+    - name: Name the unit test coverage report
+      shell: bash
+      run: cp "target/site/jacoco/jacoco.xml" "target/site/jacoco/coverage-unit-tests-java-${{ matrix.java }}.xml"
     - name: Keep the unit test coverage report
       uses: actions/upload-artifact@v7
       with:
         name: coverage-unit-tests-java-${{ matrix.java }}
-        path: target/site/jacoco/jacoco.xml
+        path: target/site/jacoco/coverage-unit-tests-java-${{ matrix.java }}.xml
         if-no-files-found: error
         retention-days: 30
         overwrite: true
@@ -87,6 +90,7 @@ jobs:
       with:
         pattern: coverage-*
         path: target/coverage-reports
+        merge-multiple: true
     - name: List the coverage reports
       id: reports
       shell: bash
@@ -99,14 +103,14 @@ jobs:
         test -n "$configurations"
 
         for version in $versions; do
-          report="target/coverage-reports/coverage-unit-tests-java-$version/jacoco.xml"
+          report="target/coverage-reports/coverage-unit-tests-java-$version.xml"
           if [[ ! -s "$report" ]]; then
             echo "::error::Missing coverage report: $report. Rerun all the jobs."
             exit 1
           fi
         done
         for configuration in $configurations; do
-          report="target/coverage-reports/coverage-downstream-$configuration/jd-util-coverage.xml"
+          report="target/coverage-reports/coverage-downstream-$configuration.xml"
           if [[ ! -s "$report" ]]; then
             echo "::error::Missing coverage report: $report. Rerun all the jobs."
             exit 1
