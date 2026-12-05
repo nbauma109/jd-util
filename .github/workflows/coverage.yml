@@ -181,11 +181,11 @@ jobs:
           git -C "$checkout" rev-parse HEAD > "$directory/local-$scope-revision.txt"
           mvn -B -ntp -f "$checkout/pom.xml" \
             -Dgpg.skip=true -DstaticAnalysis.profile=sonar-way -DstaticAnalysis.failOnViolation=false \
-            test-compile io.github.nbauma109:static-analysis-maven-plugin:0.1.5-SNAPSHOT:check \
+            test-compile io.github.nbauma109:static-analysis-maven-plugin:0.1.5:check \
             2>&1 | tee "$directory/local-$scope.log" || result=1
           mvn -B -ntp -f "$checkout/pom.xml" \
             -Dgpg.skip=true -DstaticAnalysis.profile=sonar-way -DstaticAnalysis.failOnViolation=false \
-            io.github.nbauma109:static-analysis-maven-plugin:0.1.5-SNAPSHOT:check-tests \
+            io.github.nbauma109:static-analysis-maven-plugin:0.1.5:check-tests \
             2>&1 | tee "$directory/local-$scope-tests.log" || result=1
         done
         exit "$result"
