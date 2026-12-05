@@ -19,14 +19,14 @@ on:
   push:
     branches:
       - master
-  pull_request:
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  group: coverage-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -60,14 +60,76 @@ jobs:
     - name: Build with Maven
       run: mvn -B test jacoco:report --no-transfer-progress
 
+    - name: Name the unit test coverage report
+      shell: bash
+      run: cp "target/site/jacoco/jacoco.xml" "target/site/jacoco/coverage-unit-tests-java-${{ matrix.java }}.xml"
+    - name: Keep the unit test coverage report
+      uses: actions/upload-artifact@v7
+      with:
+        name: coverage-unit-tests-java-${{ matrix.java }}
+        path: target/site/jacoco/coverage-unit-tests-java-${{ matrix.java }}.xml
+        if-no-files-found: error
+        retention-days: 30
+        overwrite: true
+
+  downstream:
+    uses: ./.github/workflows/downstream-compatibility.yml
+
+  coverage-report:
+    needs:
+      - build
+      - downstream
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: Collect the coverage reports
+      uses: actions/download-artifact@v8
+      with:
+        pattern: coverage-*
+        path: target/coverage-reports
+        merge-multiple: true
+    - name: List the coverage reports
+      id: reports
+      shell: bash
+      run: |
+        set -euo pipefail
+
+        versions="$(yq -r '.jobs.build.strategy.matrix.java[]' .github/workflows/coverage.yml)"
+        configurations="$(yq -r '.jobs.compatibility.strategy.matrix.include[] | .repository + "-java-" + .java + "-" + .suite' .github/workflows/downstream-compatibility.yml)"
+        test -n "$versions"
+        test -n "$configurations"
+
+        for version in $versions; do
+          report="target/coverage-reports/coverage-unit-tests-java-$version.xml"
+          if [[ ! -s "$report" ]]; then
+            echo "::error::Missing coverage report: $report. Rerun all the jobs."
+            exit 1
+          fi
+        done
+        for configuration in $configurations; do
+          report="target/coverage-reports/coverage-downstream-$configuration.xml"
+          if [[ ! -s "$report" ]]; then
+            echo "::error::Missing coverage report: $report. Rerun all the jobs."
+            exit 1
+          fi
+        done
+
+        mapfile -t files < <(find target/coverage-reports -type f -name '*.xml' | sort)
+        test "${#files[@]}" -gt 0
+        for report in "${files[@]}"; do
+          test -s "$report"
+        done
+        printf '%s\n' "${files[@]}"
+        (IFS=,; echo "files=${files[*]}") >> "$GITHUB_OUTPUT"
     - name: Upload coverage to Codecov
       uses: codecov/codecov-action@v7
       with:
-        fail_ci_if_error: true
-        files: ./target/site/jacoco/jacoco.xml
+        files: ${{ steps.reports.outputs.files }}
         disable_search: true
-        flags: unit-tests
-        name: unit-tests
+        fail_ci_if_error: true
         verbose: true
 
   sonar-parity:
@@ -119,11 +181,11 @@ jobs:
           git -C "$checkout" rev-parse HEAD > "$directory/local-$scope-revision.txt"
           mvn -B -ntp -f "$checkout/pom.xml" \
             -Dgpg.skip=true -DstaticAnalysis.profile=sonar-way -DstaticAnalysis.failOnViolation=false \
-            test-compile io.github.nbauma109:static-analysis-maven-plugin:0.1.5-SNAPSHOT:check \
+            test-compile io.github.nbauma109:static-analysis-maven-plugin:0.1.5:check \
             2>&1 | tee "$directory/local-$scope.log" || result=1
           mvn -B -ntp -f "$checkout/pom.xml" \
             -Dgpg.skip=true -DstaticAnalysis.profile=sonar-way -DstaticAnalysis.failOnViolation=false \
-            io.github.nbauma109:static-analysis-maven-plugin:0.1.5-SNAPSHOT:check-tests \
+            io.github.nbauma109:static-analysis-maven-plugin:0.1.5:check-tests \
             2>&1 | tee "$directory/local-$scope-tests.log" || result=1
         done
         exit "$result"

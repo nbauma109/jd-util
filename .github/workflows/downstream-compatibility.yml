@@ -1,10 +1,6 @@
 name: Downstream compatibility
 
 on:
-  push:
-    branches:
-      - master
-  pull_request:
   workflow_dispatch:
   workflow_call:
 
@@ -12,7 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  group: downstream-compatibility-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -253,11 +249,14 @@ jobs:
           if counter is None or int(counter.get("covered", "0")) == 0:
               raise SystemExit("No coverage recorded for the jd-util candidate")
           PY
-      - name: Upload jd-util downstream coverage to Codecov
-        uses: codecov/codecov-action@v7
+      - name: Name the downstream coverage report
+        shell: bash
+        run: cp "candidate/target/jd-util-coverage.xml" "candidate/target/coverage-downstream-${{ matrix.repository }}-java-${{ matrix.java }}-${{ matrix.suite }}.xml"
+      - name: Keep the downstream coverage report
+        uses: actions/upload-artifact@v7
         with:
-          files: candidate/target/jd-util-coverage.xml
-          disable_search: true
-          flags: ${{ matrix.repository }}
-          name: ${{ matrix.repository }}-java-${{ matrix.java }}-${{ matrix.suite }}
-          fail_ci_if_error: true
+          name: coverage-downstream-${{ matrix.repository }}-java-${{ matrix.java }}-${{ matrix.suite }}
+          path: candidate/target/coverage-downstream-${{ matrix.repository }}-java-${{ matrix.java }}-${{ matrix.suite }}.xml
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
