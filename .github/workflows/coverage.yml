@@ -98,14 +98,12 @@ jobs:
         test -n "$versions"
         test -n "$configurations"
 
-        files=()
         for version in $versions; do
           report="target/coverage-reports/coverage-unit-tests-java-$version/jacoco.xml"
           if [[ ! -s "$report" ]]; then
             echo "::error::Missing coverage report: $report. Rerun all the jobs."
             exit 1
           fi
-          files+=("$report")
         done
         for configuration in $configurations; do
           report="target/coverage-reports/coverage-downstream-$configuration/jd-util-coverage.xml"
@@ -113,7 +111,12 @@ jobs:
             echo "::error::Missing coverage report: $report. Rerun all the jobs."
             exit 1
           fi
-          files+=("$report")
+        done
+
+        mapfile -t files < <(find target/coverage-reports -type f -name '*.xml' | sort)
+        test "${#files[@]}" -gt 0
+        for report in "${files[@]}"; do
+          test -s "$report"
         done
         printf '%s\n' "${files[@]}"
         (IFS=,; echo "files=${files[*]}") >> "$GITHUB_OUTPUT"
