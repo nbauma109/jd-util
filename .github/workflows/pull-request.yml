@@ -27,6 +27,9 @@ jobs:
       pull-requests: write
     uses: ./.github/workflows/sonarcloud-issues.yml
 
+  jitpack:
+    uses: ./.github/workflows/jitpack.yml
+
   # Codecov reports on its own, after the coverage job has uploaded to it.
   codecov-gate:
     name: Codecov gate
@@ -109,6 +112,7 @@ jobs:
       - coverage
       - codecov-gate
       - sonar-gate
+      - jitpack
       - java-ci
       - sonarcloud-issues
     if: ${{ !cancelled() }}
@@ -146,6 +150,7 @@ jobs:
       - coverage
       - codecov-gate
       - sonar-gate
+      - jitpack
       - java-ci
       - sonarcloud-issues
       - review-threads

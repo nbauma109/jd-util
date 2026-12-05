@@ -1,0 +1,7 @@
+jdk:
+  - openjdk17
+install:
+  - git clone --no-checkout https://github.com/nbauma109/static-analysis-maven-plugin.git /tmp/static-analysis-plugin
+  - git -C /tmp/static-analysis-plugin checkout --detach eb967386f739843fd1ba288c8ebed2a804befb0c
+  - mvn -B -s .github/maven-settings.xml -f /tmp/static-analysis-plugin/pom.xml -DskipTests -Dgpg.skip=true --no-transfer-progress install
+  - mvn -B -s .github/maven-settings.xml -DskipTests -Dgpg.skip=true --no-transfer-progress install
