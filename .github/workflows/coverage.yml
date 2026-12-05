@@ -20,6 +20,9 @@ on:
     branches:
       - master
   workflow_call:
+    secrets:
+      SONAR_TOKEN:
+        required: false
   workflow_dispatch:
 
 permissions:
@@ -196,3 +199,9 @@ jobs:
       with:
         name: sonar-parity-baseline
         path: ${{ runner.temp }}/sonar-parity/
+
+  sonar:
+    needs: coverage-report
+    uses: ./.github/workflows/sonar.yml
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
