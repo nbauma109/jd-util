@@ -180,14 +180,15 @@ jobs:
           path: ~/.m2/repository
           key: ${{ needs.candidate.outputs.cache-key }}
           fail-on-cache-miss: true
-      - name: Cache library build dependencies
+      - name: Restore library build dependencies
+        id: m2-local-cache
         if: matrix.repository == 'jd-core' && matrix.suite != 'other-tests'
-        uses: actions/cache@v6.1.0
+        uses: actions/cache/restore@v6
         with:
           path: downstream/target/m2-local
-          key: ${{ runner.os }}-downstream-m2-local-${{ matrix.suite }}-${{ hashFiles('downstream/pom.xml') }}
+          key: ${{ runner.os }}-downstream-m2-local-${{ hashFiles('downstream/pom.xml') }}
           restore-keys: |
-            ${{ runner.os }}-downstream-m2-local-${{ matrix.suite }}-
+            ${{ runner.os }}-downstream-m2-local-
       - name: Seed nested Maven repository from prepared dependencies
         if: matrix.repository == 'jd-core' && matrix.suite != 'other-tests'
         shell: bash
@@ -231,6 +232,12 @@ jobs:
           fi
 
           mvn -V -B --no-transfer-progress "${arguments[@]}" test jacoco:report
+      - name: Save library build dependencies
+        if: github.ref == 'refs/heads/master' && steps.m2-local-cache.outputs.cache-hit != 'true' && matrix.repository == 'jd-core' && matrix.suite != 'other-tests'
+        uses: actions/cache/save@v6
+        with:
+          path: downstream/target/m2-local
+          key: ${{ steps.m2-local-cache.outputs.cache-primary-key }}
       - name: Generate jd-util coverage from downstream execution
         shell: bash
         run: |
