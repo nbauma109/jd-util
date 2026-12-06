@@ -20,6 +20,9 @@ on:
     branches:
       - master
   workflow_call:
+    secrets:
+      SONAR_TOKEN:
+        required: false
   workflow_dispatch:
 
 permissions:
@@ -125,7 +128,11 @@ jobs:
         printf '%s\n' "${files[@]}"
         (IFS=,; echo "files=${files[*]}") >> "$GITHUB_OUTPUT"
     - name: Upload coverage to Codecov
-      uses: codecov/codecov-action@v7
+      # Codecov reports nothing on Dependabot pull requests and branches.
+      if: >-
+        !startsWith(github.head_ref || github.ref_name, 'dependabot/') &&
+        github.event.pull_request.user.login != 'dependabot[bot]'
+      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
       with:
         files: ${{ steps.reports.outputs.files }}
         disable_search: true
@@ -196,3 +203,9 @@ jobs:
       with:
         name: sonar-parity-baseline
         path: ${{ runner.temp }}/sonar-parity/
+
+  sonar:
+    needs: coverage-report
+    uses: ./.github/workflows/sonar.yml
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
