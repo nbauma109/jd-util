@@ -25,9 +25,9 @@ jobs:
       - name: Build with Maven
         run: mvn --no-transfer-progress -B package
 
-      # The fork of marvinpinto/action-automatic-releases, rewritten in bash, which also formats the release notes, pinned to a commit
+      # The fork of marvinpinto/action-automatic-releases, rewritten in bash, which also formats the release notes
       - name: Create release
-        uses: nbauma109/action-automatic-releases@761fc20d8bd6bde60207149208b26ec9bb6dda29
+        uses: nbauma109/action-automatic-releases@v1
         with:
           repo_token: "${{ secrets.GITHUB_TOKEN }}"
           prerelease: false
