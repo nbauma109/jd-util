@@ -151,10 +151,16 @@ public class ExpressionVisitor extends TypeVisitor {
 
     @Override
     public void visit(ArrayExpression expression) {
-        visit(expression, expression.getExpression());
+        Expression array = expression.getExpression();
+        boolean ivpf = inVarArgParam;
+        // The accessed array is not an argument of its own: it is never expanded or omitted
+        inVarArgParam = false;
+        // Without parentheses, the index of an access to "new int[2]" would be read as a second dimension
+        visit(expression, array, array.isNewArray());
         tokens.add(StartBlockToken.START_ARRAY_BLOCK);
         expression.getIndex().accept(this);
         tokens.add(EndBlockToken.END_ARRAY_BLOCK);
+        inVarArgParam = ivpf;
     }
 
     @Override
