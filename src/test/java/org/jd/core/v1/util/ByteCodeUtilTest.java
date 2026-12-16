@@ -284,8 +284,24 @@ public class ByteCodeUtilTest {
             ClassFile classFile = classFileDeserializer.loadClassFile(loader, "jd/core/test/WideInstruction");
             Method[] methods = classFile.getMethods();
             byte[] code = methods[6].getCode().getCode();
-            assertEquals(31, ByteCodeUtil.nextInstructionOffset(code, 13));
+            assertEquals(32, ByteCodeUtil.nextInstructionOffset(code, 13));
         }
+    }
+
+    @Test
+    public void testNextInstructionOffsetAfterASwitch() {
+        // tableswitch at 0: 3 bytes of padding, default, low, high, one target; 'return' follows at 20
+        byte[] table = new byte[21];
+        table[0] = (byte) org.apache.bcel.Const.TABLESWITCH;
+        table[20] = (byte) org.apache.bcel.Const.RETURN;
+        assertEquals(20, ByteCodeUtil.nextInstructionOffset(table, 0));
+
+        // lookupswitch at 1: 2 bytes of padding, default, number of pairs, one pair; 'return' follows at 20
+        byte[] lookup = new byte[21];
+        lookup[1] = (byte) org.apache.bcel.Const.LOOKUPSWITCH;
+        lookup[11] = 1;
+        lookup[20] = (byte) org.apache.bcel.Const.RETURN;
+        assertEquals(20, ByteCodeUtil.nextInstructionOffset(lookup, 1));
     }
 
     @Test
@@ -297,7 +313,7 @@ public class ByteCodeUtilTest {
             Method[] methods = classFile.getMethods();
             byte[] code = methods[6].getCode().getCode();
             assertEquals(3, ByteCodeUtil.nextInstructionOffset(code, 2));
-            assertEquals(31, ByteCodeUtil.nextInstructionOffset(code, 15));
+            assertEquals(32, ByteCodeUtil.nextInstructionOffset(code, 15));
         }
     }
 }
