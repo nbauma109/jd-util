@@ -72,7 +72,7 @@ public final class ByteCodeUtil
         i += 4;
         i += 4 * (high - low + 1);
 
-        return i - 1;
+        return i;
     }
 
     public static int nextLookupSwitchOffset(byte[] code, int index)
@@ -89,7 +89,7 @@ public final class ByteCodeUtil
         i += 4;
         i += 8*npairs;
 
-        return i - 1;
+        return i;
     }
 
     public static int nextWideOffset(byte[] code, int index)
