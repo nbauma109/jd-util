@@ -137,10 +137,10 @@ jobs:
           - { repository: jd-core, java: '17', suite: testLog4jApi }
           - { repository: jd-core, java: '17', suite: testLog4jCore }
           - { repository: jd-core, java: '17', suite: testJodaTime }
-          - { repository: jd-core-v0, java: '17', suite: javac }
-          - { repository: jd-core-v0, java: '17', suite: ecj }
-          - { repository: jd-core-v0, java: '21', suite: javac }
-          - { repository: jd-core-v0, java: '21', suite: ecj }
+          - { repository: jd-core-v0, java: '17.0.20', suite: javac }
+          - { repository: jd-core-v0, java: '17.0.20', suite: ecj }
+          - { repository: jd-core-v0, java: '21.0.6', suite: javac }
+          - { repository: jd-core-v0, java: '21.0.6', suite: ecj }
           - { repository: jd-core-v0, java: '25', suite: javac }
           - { repository: jd-core-v0, java: '25', suite: ecj }
 
