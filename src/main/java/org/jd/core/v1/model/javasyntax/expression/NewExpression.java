@@ -18,7 +18,7 @@ public class NewExpression extends AbstractLineNumberExpression {
     private final BodyDeclaration bodyDeclaration;
     private boolean diamondPossible;
     private Expression qualifier;
-    private final boolean varArgs;
+    private boolean varArgs;
 
     public NewExpression(int lineNumber, ObjectType type, String descriptor, boolean varArgs, boolean diamondPossible) {
         this(lineNumber, type, descriptor, null, varArgs, diamondPossible);
@@ -35,6 +35,14 @@ public class NewExpression extends AbstractLineNumberExpression {
 
     public boolean isVarArgs() {
         return varArgs;
+    }
+
+    public void setVarArgs(boolean varArgs) {
+        this.varArgs = varArgs;
+    }
+
+    public int getParameterTypeCount() {
+        return parameters == null ? 0 : parameters.size();
     }
 
     @Override

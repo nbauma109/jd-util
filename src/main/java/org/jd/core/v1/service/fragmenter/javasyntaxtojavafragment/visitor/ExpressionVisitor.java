@@ -459,6 +459,22 @@ public class ExpressionVisitor extends TypeVisitor {
         tokens.add(new NumericConstantToken(String.valueOf(expression.getLongValue()) + 'L'));
     }
 
+    private void visitCallParameters(BaseExpression parameters, boolean varArgs, int parameterCount) {
+        boolean ief = inExpressionFlag;
+        boolean ivmf = inVarArgMethod;
+        boolean ivpf = inVarArgParam;
+        int ptc = parameterTypeCount;
+        inExpressionFlag = false;
+        inVarArgMethod = varArgs;
+        parameterTypeCount = parameterCount;
+        inVarArgParam = inVarArgMethod && parameters.size() == 1;
+        parameters.accept(this);
+        inExpressionFlag = ief;
+        inVarArgMethod = ivmf;
+        inVarArgParam = ivpf;
+        parameterTypeCount = ptc;
+    }
+
     @Override
     public void visit(MethodInvocationExpression expression) {
         BaseTypeArgument nonWildcardTypeArguments = expression.getNonWildcardTypeArguments();
@@ -477,17 +493,9 @@ public class ExpressionVisitor extends TypeVisitor {
         tokens.add(StartBlockToken.START_PARAMETERS_BLOCK);
 
         if (parameters != null) {
-            boolean ief = inExpressionFlag;
-            boolean ivmf = inVarArgMethod;
-            boolean ivpf = inVarArgParam;
-            inExpressionFlag = false;
-            inVarArgMethod = expression.isVarArgs() && !expression.getName().equals(currentMethodName);
-            parameterTypeCount = expression.getParameterTypeCount();
-            inVarArgParam = inVarArgMethod && parameters.size() == 1;
-            parameters.accept(this);
-            inExpressionFlag = ief;
-            inVarArgMethod = ivmf;
-            inVarArgParam = ivpf;
+            visitCallParameters(parameters,
+                    expression.isVarArgs() && !expression.getName().equals(currentMethodName),
+                    expression.getParameterTypeCount());
         }
 
         tokens.add(EndBlockToken.END_PARAMETERS_BLOCK);
@@ -662,7 +670,7 @@ public class ExpressionVisitor extends TypeVisitor {
 
         BaseExpression parameters = expression.getParameters();
         if (parameters != null) {
-            visitParameters(parameters);
+            visitCallParameters(parameters, expression.isVarArgs(), expression.getParameterTypeCount());
         }
 
         tokens.add(EndBlockToken.END_PARAMETERS_BLOCK);
