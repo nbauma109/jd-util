@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -43,18 +44,20 @@ public class TypeMakerLoaderIsolationTest {
 
         Loader v1Loader = compileToLoader("v1", pkg + "/Sample.java", """
                 package fixture.isolation;
-                public class Sample {
+                public class Sample extends FirstParent {
                     public String value;
                 }
+                class FirstParent {}
                 """);
 
         Loader v2Loader = compileToLoader("v2", pkg + "/Sample.java", """
                 package fixture.isolation;
-                public class Sample<T> {
+                public class Sample<T> extends SecondParent {
                     public Integer value;
                     public static final class Builder<T> {}
                     public static <T> Builder<T> builder() { return new Builder<>(); }
                 }
+                class SecondParent {}
                 """);
 
         // Populate v1 caches first (mirrors DiffBuilderTest loading an older library JAR
@@ -64,6 +67,8 @@ public class TypeMakerLoaderIsolationTest {
         assertEquals("java/lang/String", v1Maker.makeFieldType(typeName, "value", "Ljava/lang/String;").getInternalName());
         assertNull(v1Maker.makeTypeTypes(typeName).getTypeParameters());
         assertTrue(v1Maker.makeFromInternalTypeName(typeName).getInnerTypeNames().isEmpty());
+        assertTrue(v1Maker.isRawTypeAssignable(
+                v1Maker.makeFromInternalTypeName(pkg + "/FirstParent"), v1Maker.makeFromInternalTypeName(typeName)));
 
         // v2 must see its own generic factory method, field type, class type parameters, and inner class.
         TypeMaker v2Maker = new TypeMaker(v2Loader);
@@ -82,6 +87,11 @@ public class TypeMakerLoaderIsolationTest {
         ObjectType v2ObjectType = v2Maker.makeFromDescriptor("L" + typeName + ";");
         assertTrue("Expected Builder inner class from v2 loader",
                 v2ObjectType.getInnerTypeNames().contains(typeName + "$Builder"));
+
+        assertTrue("Expected the parent class from v2 loader",
+                v2Maker.isRawTypeAssignable(v2Maker.makeFromInternalTypeName(pkg + "/SecondParent"), v2ObjectType));
+        assertFalse("The parent class from v1 loader must not be reused",
+                v2Maker.isRawTypeAssignable(v2Maker.makeFromInternalTypeName(pkg + "/FirstParent"), v2ObjectType));
     }
 
     @Test
