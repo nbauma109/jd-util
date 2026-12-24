@@ -54,6 +54,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.stream.Stream;
 
 import static org.apache.bcel.Const.CONSTANT_Class;
@@ -101,27 +102,63 @@ public class TypeMaker {
     }
 
     /*
-     * Internal type names for which we have already loaded fields and methods
+     * Loader-scoped caches so distinct Loaders (e.g. different versions of the same library)
+     * never poison each other's class metadata, while repeated TypeMaker instances on the
+     * same Loader share cached entries.
      */
-    private static final Map<String, Boolean> loaded = Collections.synchronizedMap(new HashMap<>());
+    private static final Map<Loader, LoaderCache> LOADER_CACHES = Collections.synchronizedMap(new WeakHashMap<>());
 
-    private static final Map<String, Type> signatureToType = Collections.synchronizedMap(new HashMap<>(1024));
-    private static final Map<String, Type> internalTypeNameFieldNameToType = Collections.synchronizedMap(new HashMap<>(1024));
-    private static final Map<String, ObjectType> descriptorToObjectType = Collections.synchronizedMap(new HashMap<>(1024));
-    private static final Map<String, ObjectType> internalTypeNameToObjectType = Collections.synchronizedMap(new HashMap<>(1024));
-    private static final Map<String, TypeTypes> internalTypeNameToTypeTypes = Collections.synchronizedMap(new HashMap<>(1024));
-    private static final Map<String, Set<BaseType>> internalTypeNameMethodNameParameterCountToStaticParameterTypes = Collections.synchronizedMap(new HashMap<>(1024));
-    private static final Map<String, Set<BaseType>> internalTypeNameMethodNameParameterCountToDeclaredParameterTypes = Collections.synchronizedMap(new HashMap<>(1024));
-    private static final Map<String, Set<BaseType>> internalTypeNameMethodNameParameterCountToParameterTypes = Collections.synchronizedMap(new HashMap<>(1024));
-    private static final Map<String, MethodTypes> internalTypeNameMethodNameDescriptorToMethodTypes = Collections.synchronizedMap(new HashMap<>(1024));
+    private static final class LoaderCache {
+        private final Map<String, Boolean> loaded = Collections.synchronizedMap(new HashMap<>());
+        private final Map<String, Type> signatureToType = Collections.synchronizedMap(new HashMap<>(1024));
+        private final Map<String, Type> internalTypeNameFieldNameToType = Collections.synchronizedMap(new HashMap<>(1024));
+        private final Map<String, ObjectType> descriptorToObjectType = Collections.synchronizedMap(new HashMap<>(1024));
+        private final Map<String, ObjectType> internalTypeNameToObjectType = Collections.synchronizedMap(new HashMap<>(1024));
+        private final Map<String, TypeTypes> internalTypeNameToTypeTypes = Collections.synchronizedMap(new HashMap<>(1024));
+        private final Map<String, Set<BaseType>> internalTypeNameMethodNameParameterCountToStaticParameterTypes = Collections.synchronizedMap(new HashMap<>(1024));
+        private final Map<String, Set<BaseType>> internalTypeNameMethodNameParameterCountToDeclaredParameterTypes = Collections.synchronizedMap(new HashMap<>(1024));
+        private final Map<String, Set<BaseType>> internalTypeNameMethodNameParameterCountToParameterTypes = Collections.synchronizedMap(new HashMap<>(1024));
+        private final Map<String, MethodTypes> internalTypeNameMethodNameDescriptorToMethodTypes = Collections.synchronizedMap(new HashMap<>(1024));
+        private final Map<String, String[]> hierarchy = Collections.synchronizedMap(new HashMap<>(1024));
+
+        private LoaderCache() {
+            signatureToType.put("B", PrimitiveType.TYPE_BYTE);
+            signatureToType.put("C", PrimitiveType.TYPE_CHAR);
+            signatureToType.put("D", PrimitiveType.TYPE_DOUBLE);
+            signatureToType.put("F", PrimitiveType.TYPE_FLOAT);
+            signatureToType.put("I", PrimitiveType.TYPE_INT);
+            signatureToType.put("J", PrimitiveType.TYPE_LONG);
+            signatureToType.put("S", PrimitiveType.TYPE_SHORT);
+            signatureToType.put("V", PrimitiveType.TYPE_VOID);
+            signatureToType.put("Z", PrimitiveType.TYPE_BOOLEAN);
+            signatureToType.put("Ljava/lang/Class;", ObjectType.TYPE_CLASS);
+            signatureToType.put("Ljava/lang/Exception;", ObjectType.TYPE_EXCEPTION);
+            signatureToType.put(StringConstants.INTERNAL_OBJECT_SIGNATURE, TYPE_OBJECT);
+            signatureToType.put("Ljava/lang/Throwable;", ObjectType.TYPE_THROWABLE);
+            signatureToType.put("Ljava/lang/String;", ObjectType.TYPE_STRING);
+            signatureToType.put("Ljava/lang/System;", ObjectType.TYPE_SYSTEM);
+
+            descriptorToObjectType.put("Ljava/lang/Class;", ObjectType.TYPE_CLASS);
+            descriptorToObjectType.put("Ljava/lang/Exception;", ObjectType.TYPE_EXCEPTION);
+            descriptorToObjectType.put(StringConstants.INTERNAL_OBJECT_SIGNATURE, TYPE_OBJECT);
+            descriptorToObjectType.put("Ljava/lang/Throwable;", ObjectType.TYPE_THROWABLE);
+            descriptorToObjectType.put("Ljava/lang/String;", ObjectType.TYPE_STRING);
+            descriptorToObjectType.put("Ljava/lang/System;", ObjectType.TYPE_SYSTEM);
+        }
+    }
+
     private final Map<String, MethodTypes> signatureToMethodTypes = new HashMap<>(1024);
 
     private final Map<Long, Boolean> assignableRawTypes = new HashMap<>(1024);
     private final Map<Long, ObjectType> superParameterizedObjectTypes = new HashMap<>(1024);
 
-    private static final Map<String, String[]> hierarchy = Collections.synchronizedMap(new HashMap<>(1024));
     private static final ClassPathLoader classPathLoader = new ClassPathLoader();
     private final Loader loader;
+    private final LoaderCache cache;
+
+    private static LoaderCache getLoaderCache(Loader loader) {
+        return LOADER_CACHES.computeIfAbsent(loader, ignored -> new LoaderCache());
+    }
 
     public TypeMaker() {
         this(classPathLoader);
@@ -129,29 +166,7 @@ public class TypeMaker {
 
     public TypeMaker(Loader loader) {
         this.loader = loader;
-
-        signatureToType.put("B", PrimitiveType.TYPE_BYTE);
-        signatureToType.put("C", PrimitiveType.TYPE_CHAR);
-        signatureToType.put("D", PrimitiveType.TYPE_DOUBLE);
-        signatureToType.put("F", PrimitiveType.TYPE_FLOAT);
-        signatureToType.put("I", PrimitiveType.TYPE_INT);
-        signatureToType.put("J", PrimitiveType.TYPE_LONG);
-        signatureToType.put("S", PrimitiveType.TYPE_SHORT);
-        signatureToType.put("V", PrimitiveType.TYPE_VOID);
-        signatureToType.put("Z", PrimitiveType.TYPE_BOOLEAN);
-        signatureToType.put("Ljava/lang/Class;", ObjectType.TYPE_CLASS);
-        signatureToType.put("Ljava/lang/Exception;", ObjectType.TYPE_EXCEPTION);
-        signatureToType.put(StringConstants.INTERNAL_OBJECT_SIGNATURE, TYPE_OBJECT);
-        signatureToType.put("Ljava/lang/Throwable;", ObjectType.TYPE_THROWABLE);
-        signatureToType.put("Ljava/lang/String;", ObjectType.TYPE_STRING);
-        signatureToType.put("Ljava/lang/System;", ObjectType.TYPE_SYSTEM);
-
-        descriptorToObjectType.put("Ljava/lang/Class;", ObjectType.TYPE_CLASS);
-        descriptorToObjectType.put("Ljava/lang/Exception;", ObjectType.TYPE_EXCEPTION);
-        descriptorToObjectType.put(StringConstants.INTERNAL_OBJECT_SIGNATURE, TYPE_OBJECT);
-        descriptorToObjectType.put("Ljava/lang/Throwable;", ObjectType.TYPE_THROWABLE);
-        descriptorToObjectType.put("Ljava/lang/String;", ObjectType.TYPE_STRING);
-        descriptorToObjectType.put("Ljava/lang/System;", ObjectType.TYPE_SYSTEM);
+        this.cache = getLoaderCache(loader);
 
         loadType(StringConstants.JAVA_LANG_BOOLEAN);
         loadType(StringConstants.JAVA_LANG_BYTE);
@@ -199,7 +214,7 @@ public class TypeMaker {
             populateClassSignatureTypes(attributeSignature.getSignature(), typeTypes);
         }
 
-        internalTypeNameToTypeTypes.put(internalTypeName, typeTypes);
+        cache.internalTypeNameToTypeTypes.put(internalTypeName, typeTypes);
 
         return typeTypes;
     }
@@ -273,7 +288,7 @@ public class TypeMaker {
 
         // Keep the access flags: without ACC_VARARGS a call of this method prints its arguments as 'new T[] { a, b }'
         methodTypes = methodTypes.withAccessFlags(method.getAccessFlags());
-        internalTypeNameMethodNameDescriptorToMethodTypes.put(key, methodTypes);
+        cache.internalTypeNameMethodNameDescriptorToMethodTypes.put(key, methodTypes);
 
         return methodTypes;
     }
@@ -311,7 +326,7 @@ public class TypeMaker {
     }
 
     public synchronized Type makeFromSignature(String signature) {
-        return signatureToType.computeIfAbsent(signature, this::parseReferenceTypeSignature);
+        return cache.signatureToType.computeIfAbsent(signature, this::parseReferenceTypeSignature);
     }
 
     public static synchronized int countDimension(String descriptor) {
@@ -847,7 +862,7 @@ public class TypeMaker {
     }
 
     public synchronized ObjectType makeFromDescriptor(String descriptor) {
-        ObjectType ot = descriptorToObjectType.get(descriptor);
+        ObjectType ot = cache.descriptorToObjectType.get(descriptor);
 
         if (ot == null) {
             if (descriptor.charAt(0) == '[') {
@@ -862,7 +877,7 @@ public class TypeMaker {
                 ot = makeFromDescriptorWithoutBracket(descriptor);
             }
 
-            descriptorToObjectType.put(descriptor, ot);
+            cache.descriptorToObjectType.put(descriptor, ot);
         }
 
         return ot;
@@ -888,6 +903,7 @@ public class TypeMaker {
         if (ot == null) {
             // File not found with the system class loader -> Create type from 'internalTypeName'
             ot = create(internalTypeName);
+            cache.internalTypeNameToObjectType.put(internalTypeName, ot);
         }
 
         return ot;
@@ -923,8 +939,6 @@ public class TypeMaker {
             String name = qualifiedName.substring(lastSlash + 1);
             ot = new ObjectType(internalTypeName, qualifiedName, name);
         }
-
-        internalTypeNameToObjectType.put(internalTypeName, ot);
 
         return ot;
     }
@@ -1089,11 +1103,11 @@ public class TypeMaker {
             return assignableRawTypes.get(key);
         }
 
-        String[] superClassAndInterfaceNames = hierarchy.get(rightInternalName);
+        String[] superClassAndInterfaceNames = cache.hierarchy.get(rightInternalName);
 
         if (superClassAndInterfaceNames == null) {
             loadType(rightInternalName);
-            superClassAndInterfaceNames = hierarchy.get(rightInternalName);
+            superClassAndInterfaceNames = cache.hierarchy.get(rightInternalName);
         }
 
         if (superClassAndInterfaceNames != null) {
@@ -1117,8 +1131,8 @@ public class TypeMaker {
     }
 
     public synchronized TypeTypes makeTypeTypes(String internalTypeName) {
-        if (internalTypeNameToTypeTypes.containsKey(internalTypeName)) {
-            return internalTypeNameToTypeTypes.get(internalTypeName);
+        if (cache.internalTypeNameToTypeTypes.containsKey(internalTypeName)) {
+            return cache.internalTypeNameToTypeTypes.get(internalTypeName);
         }
 
         TypeTypes typeTypes = null;
@@ -1129,7 +1143,7 @@ public class TypeMaker {
             } else if (classPathLoader.canLoad(internalTypeName)) {
                 typeTypes = makeTypeTypes(internalTypeName, classPathLoader.load(internalTypeName));
             }
-            internalTypeNameToTypeTypes.put(internalTypeName, typeTypes);
+            cache.internalTypeNameToTypeTypes.put(internalTypeName, typeTypes);
         } catch (Exception e) {
             assert ExceptionUtil.printStackTrace(e);
         }
@@ -1168,7 +1182,7 @@ public class TypeMaker {
                 reader.skipBytes(attributeLength);
             }
 
-            String[] superClassAndInterfaceNames = hierarchy.get(internalTypeName);
+            String[] superClassAndInterfaceNames = cache.hierarchy.get(internalTypeName);
             TypeTypes typeTypes = new TypeTypes();
 
             typeTypes.setThisType(makeFromInternalTypeName(internalTypeName));
@@ -1224,11 +1238,11 @@ public class TypeMaker {
 
     private Type loadFieldType(String internalTypeName, String fieldName, String descriptor) {
         String key = internalTypeName + ':' + fieldName;
-        Type type = internalTypeNameFieldNameToType.get(key);
+        Type type = cache.internalTypeNameFieldNameToType.get(key);
 
         // Load fields
-        if (type == null && loaded.computeIfAbsent(internalTypeName, this::loadFieldsAndMethods)) {
-            type = internalTypeNameFieldNameToType.get(key);
+        if (type == null && cache.loaded.computeIfAbsent(internalTypeName, this::loadFieldsAndMethods)) {
+            type = cache.internalTypeNameFieldNameToType.get(key);
 
             if (type == null) {
                 type = loadInheritedFieldType(makeTypeTypes(internalTypeName), fieldName, descriptor);
@@ -1296,7 +1310,7 @@ public class TypeMaker {
         if (methodTypes == null) {
             String key = internalTypeName + ':' + methodName + descriptor;
             methodTypes = parseMethodSignature(internalTypeName, methodName, descriptor, null);
-            internalTypeNameMethodNameDescriptorToMethodTypes.put(key, methodTypes);
+            cache.internalTypeNameMethodNameDescriptorToMethodTypes.put(key, methodTypes);
         }
 
         return methodTypes;
@@ -1304,18 +1318,18 @@ public class TypeMaker {
 
     private MethodTypes loadMethodTypes(String internalTypeName, String methodName, String descriptor) {
         String key = internalTypeName + ':' + methodName + descriptor;
-        MethodTypes methodTypes = internalTypeNameMethodNameDescriptorToMethodTypes.get(key);
+        MethodTypes methodTypes = cache.internalTypeNameMethodNameDescriptorToMethodTypes.get(key);
 
         // Load method
-        if (methodTypes == null && loaded.computeIfAbsent(internalTypeName, this::loadFieldsAndMethods)) {
-            methodTypes = internalTypeNameMethodNameDescriptorToMethodTypes.get(key);
+        if (methodTypes == null && cache.loaded.computeIfAbsent(internalTypeName, this::loadFieldsAndMethods)) {
+            methodTypes = cache.internalTypeNameMethodNameDescriptorToMethodTypes.get(key);
 
             if (methodTypes == null) {
                 methodTypes = loadInheritedMethodTypes(makeTypeTypes(internalTypeName), methodName, descriptor);
             }
 
             if (methodTypes != null) {
-                internalTypeNameMethodNameDescriptorToMethodTypes.put(key, methodTypes);
+                cache.internalTypeNameMethodNameDescriptorToMethodTypes.put(key, methodTypes);
             }
         }
 
@@ -1387,7 +1401,7 @@ public class TypeMaker {
     }
 
     private ObjectType loadType(String internalTypeName) {
-        ObjectType ot = internalTypeNameToObjectType.get(internalTypeName);
+        ObjectType ot = cache.internalTypeNameToObjectType.get(internalTypeName);
 
         if (ot == null) {
             try {
@@ -1396,7 +1410,7 @@ public class TypeMaker {
                 } else if (classPathLoader.canLoad(internalTypeName)) {
                     ot = loadType(internalTypeName, classPathLoader.load(internalTypeName));
                 }
-                internalTypeNameToObjectType.put(internalTypeName, Optional.ofNullable(ot).orElse(TYPE_UNDEFINED_OBJECT));
+                cache.internalTypeNameToObjectType.put(internalTypeName, Optional.ofNullable(ot).orElse(TYPE_UNDEFINED_OBJECT));
             } catch (Exception e) {
                 assert ExceptionUtil.printStackTrace(e);
             }
@@ -1601,26 +1615,26 @@ public class TypeMaker {
 
     private void registerMethodTypes(String internalTypeName, String name, String descriptor, int accessFlags, MethodTypes methodTypes) {
         String key = internalTypeName + ':' + name + descriptor;
-        internalTypeNameMethodNameDescriptorToMethodTypes.put(key, methodTypes);
+        cache.internalTypeNameMethodNameDescriptorToMethodTypes.put(key, methodTypes);
 
         int parameterCount = methodTypes.getParameterTypes() == null ? 0 : methodTypes.getParameterTypes().size();
         key = internalTypeName + ':' + name + ':' + parameterCount;
 
         if (parameterCount > 0) {
-            internalTypeNameMethodNameParameterCountToDeclaredParameterTypes.computeIfAbsent(key, k -> new HashSet<>()).add(methodTypes.getParameterTypes());
+            cache.internalTypeNameMethodNameParameterCountToDeclaredParameterTypes.computeIfAbsent(key, k -> new HashSet<>()).add(methodTypes.getParameterTypes());
             if ((accessFlags & Const.ACC_STATIC) != 0) {
-                internalTypeNameMethodNameParameterCountToStaticParameterTypes.computeIfAbsent(key, k -> new HashSet<>()).add(methodTypes.getParameterTypes());
+                cache.internalTypeNameMethodNameParameterCountToStaticParameterTypes.computeIfAbsent(key, k -> new HashSet<>()).add(methodTypes.getParameterTypes());
             }
         } else {
-            internalTypeNameMethodNameParameterCountToDeclaredParameterTypes.computeIfAbsent(key, k -> Collections.emptySet());
+            cache.internalTypeNameMethodNameParameterCountToDeclaredParameterTypes.computeIfAbsent(key, k -> Collections.emptySet());
         }
     }
 
-    private static void putInternalTypeNameFieldNameToType(String key, Type value) {
-        internalTypeNameFieldNameToType.put(key, value);
+    private void putInternalTypeNameFieldNameToType(String key, Type value) {
+        cache.internalTypeNameFieldNameToType.put(key, value);
     }
 
-    private static Object[] loadClassFile(String internalTypeName, DataInput reader) throws IOException {
+    private Object[] loadClassFile(String internalTypeName, DataInput reader) throws IOException {
         int magic = reader.readInt();
 
         if (magic != CoreConstants.JAVA_MAGIC_NUMBER) {
@@ -1655,7 +1669,7 @@ public class TypeMaker {
             superClassAndInterfaceNames[i] = readConstantClassName(constants, reader.readUnsignedShort());
         }
 
-        hierarchy.put(internalTypeName, superClassAndInterfaceNames);
+        cache.hierarchy.put(internalTypeName, superClassAndInterfaceNames);
 
         return constants;
     }
@@ -1820,7 +1834,7 @@ public class TypeMaker {
     /** The static methods of an interface are not inherited by the types which implement it */
     private Set<BaseType> inheritableParameterTypes(String interfaceInternalName, String suffixKey) {
         Set<BaseType> inheritable = new HashSet<>(getSetOfParameterTypes(interfaceInternalName, suffixKey, false));
-        Set<BaseType> staticTypes = internalTypeNameMethodNameParameterCountToStaticParameterTypes.get(interfaceInternalName + suffixKey);
+        Set<BaseType> staticTypes = cache.internalTypeNameMethodNameParameterCountToStaticParameterTypes.get(interfaceInternalName + suffixKey);
 
         if (staticTypes != null) {
             inheritable.removeAll(staticTypes);
@@ -1831,7 +1845,7 @@ public class TypeMaker {
     @SuppressWarnings("all")
     private Set<BaseType> getSetOfParameterTypes(String internalTypeName, String suffixKey, boolean constructor) {
         String key = internalTypeName + suffixKey;
-        Set<BaseType> setOfParameterTypes = internalTypeNameMethodNameParameterCountToParameterTypes.get(key);
+        Set<BaseType> setOfParameterTypes = cache.internalTypeNameMethodNameParameterCountToParameterTypes.get(key);
 
         if (setOfParameterTypes == null) {
             setOfParameterTypes = new HashSet<>();
@@ -1851,16 +1865,16 @@ public class TypeMaker {
                 }
             }
 
-            Set<BaseType> declaredParameterTypes = internalTypeNameMethodNameParameterCountToDeclaredParameterTypes.get(key);
+            Set<BaseType> declaredParameterTypes = cache.internalTypeNameMethodNameParameterCountToDeclaredParameterTypes.get(key);
 
-            if (declaredParameterTypes == null && loaded.computeIfAbsent(internalTypeName, this::loadFieldsAndMethods)) {
-                declaredParameterTypes = internalTypeNameMethodNameParameterCountToDeclaredParameterTypes.get(key);
+            if (declaredParameterTypes == null && cache.loaded.computeIfAbsent(internalTypeName, this::loadFieldsAndMethods)) {
+                declaredParameterTypes = cache.internalTypeNameMethodNameParameterCountToDeclaredParameterTypes.get(key);
             }
             if (declaredParameterTypes != null) {
                 setOfParameterTypes.addAll(declaredParameterTypes);
             }
 
-            internalTypeNameMethodNameParameterCountToParameterTypes.put(key, setOfParameterTypes);
+            cache.internalTypeNameMethodNameParameterCountToParameterTypes.put(key, setOfParameterTypes);
         }
 
         return setOfParameterTypes;
