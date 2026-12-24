@@ -113,6 +113,17 @@ public class TypeMakerLoaderIsolationTest {
         assertEquals("E", typeTypes.getTypeParameters().getFirst().getIdentifier());
     }
 
+    @Test
+    public void unreadableFieldTypeIsNotCached() {
+        TypeMaker maker = new TypeMaker(new MapLoader(Map.of()));
+        String typeName = "fixture/missing/Holder";
+
+        maker.setFieldType(typeName, "value", ObjectType.TYPE_STRING);
+        maker.setFieldType(typeName, "value", null);
+
+        assertEquals("java/lang/Integer", maker.makeFieldType(typeName, "value", "Ljava/lang/Integer;").getInternalName());
+    }
+
     private Loader compileToLoader(String label, String relativeSourcePath, String source) throws IOException {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         assertNotNull("A JDK compiler is required for this test", compiler);
