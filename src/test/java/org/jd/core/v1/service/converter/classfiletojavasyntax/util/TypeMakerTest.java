@@ -115,14 +115,14 @@ public class TypeMakerTest extends TestCase {
         assertInvalidClassReference(2, 2, 0);
     }
 
-    private static void assertInvalidClassReference(int superIndex, int nameIndex, int interfaceIndex)
+    private void assertInvalidClassReference(int superIndex, int nameIndex, int interfaceIndex)
             throws Exception {
         byte[] classFile = classHeader(superIndex, nameIndex, interfaceIndex);
         Method method = TypeMaker.class.getDeclaredMethod("loadClassFile", String.class, DataInput.class);
         method.setAccessible(true);
         try (DataInputStream reader = new DataInputStream(new ByteArrayInputStream(classFile))) {
             InvocationTargetException exception = assertThrows(InvocationTargetException.class,
-                    () -> method.invoke(null, "example/InvalidClass", reader));
+                    () -> method.invoke(typeMaker, "example/InvalidClass", reader));
             assertTrue(exception.getCause() instanceof ClassFormatException);
         }
     }
