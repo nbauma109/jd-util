@@ -55,6 +55,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
 import static org.apache.bcel.Const.CONSTANT_Class;
@@ -108,18 +109,27 @@ public class TypeMaker {
      */
     private static final Map<Loader, LoaderCache> LOADER_CACHES = Collections.synchronizedMap(new WeakHashMap<>());
 
+    /*
+     * These maps are shared by all the TypeMaker instances of a Loader, so the 'synchronized' methods
+     * do not protect them. Only 'loaded' and 'signatureToType' are filled with computeIfAbsent: the
+     * other maps are filled by recursive methods, and a ConcurrentHashMap must not be modified by its
+     * own mapping function.
+     *
+     * A class is completely registered only when 'loaded' holds its name. Go through 'loaded' before
+     * reading an entry which is built up member by member.
+     */
     private static final class LoaderCache {
-        private final Map<String, Boolean> loaded = Collections.synchronizedMap(new HashMap<>());
-        private final Map<String, Type> signatureToType = Collections.synchronizedMap(new HashMap<>(1024));
-        private final Map<String, Type> internalTypeNameFieldNameToType = Collections.synchronizedMap(new HashMap<>(1024));
-        private final Map<String, ObjectType> descriptorToObjectType = Collections.synchronizedMap(new HashMap<>(1024));
-        private final Map<String, ObjectType> internalTypeNameToObjectType = Collections.synchronizedMap(new HashMap<>(1024));
-        private final Map<String, TypeTypes> internalTypeNameToTypeTypes = Collections.synchronizedMap(new HashMap<>(1024));
-        private final Map<String, Set<BaseType>> internalTypeNameMethodNameParameterCountToStaticParameterTypes = Collections.synchronizedMap(new HashMap<>(1024));
-        private final Map<String, Set<BaseType>> internalTypeNameMethodNameParameterCountToDeclaredParameterTypes = Collections.synchronizedMap(new HashMap<>(1024));
-        private final Map<String, Set<BaseType>> internalTypeNameMethodNameParameterCountToParameterTypes = Collections.synchronizedMap(new HashMap<>(1024));
-        private final Map<String, MethodTypes> internalTypeNameMethodNameDescriptorToMethodTypes = Collections.synchronizedMap(new HashMap<>(1024));
-        private final Map<String, String[]> hierarchy = Collections.synchronizedMap(new HashMap<>(1024));
+        private final Map<String, Boolean> loaded = new ConcurrentHashMap<>();
+        private final Map<String, Type> signatureToType = new ConcurrentHashMap<>(1024);
+        private final Map<String, Type> internalTypeNameFieldNameToType = new ConcurrentHashMap<>(1024);
+        private final Map<String, ObjectType> descriptorToObjectType = new ConcurrentHashMap<>(1024);
+        private final Map<String, ObjectType> internalTypeNameToObjectType = new ConcurrentHashMap<>(1024);
+        private final Map<String, CachedTypeTypes> internalTypeNameToTypeTypes = new ConcurrentHashMap<>(1024);
+        private final Map<String, Set<BaseType>> internalTypeNameMethodNameParameterCountToStaticParameterTypes = new ConcurrentHashMap<>(1024);
+        private final Map<String, Set<BaseType>> internalTypeNameMethodNameParameterCountToDeclaredParameterTypes = new ConcurrentHashMap<>(1024);
+        private final Map<String, Set<BaseType>> internalTypeNameMethodNameParameterCountToParameterTypes = new ConcurrentHashMap<>(1024);
+        private final Map<String, MethodTypes> internalTypeNameMethodNameDescriptorToMethodTypes = new ConcurrentHashMap<>(1024);
+        private final Map<String, String[]> hierarchy = new ConcurrentHashMap<>(1024);
 
         private LoaderCache() {
             signatureToType.put("B", PrimitiveType.TYPE_BYTE);
@@ -214,7 +224,7 @@ public class TypeMaker {
             populateClassSignatureTypes(attributeSignature.getSignature(), typeTypes);
         }
 
-        cache.internalTypeNameToTypeTypes.put(internalTypeName, typeTypes);
+        cache.internalTypeNameToTypeTypes.put(internalTypeName, new CachedTypeTypes(typeTypes));
 
         return typeTypes;
     }
@@ -1131,8 +1141,10 @@ public class TypeMaker {
     }
 
     public synchronized TypeTypes makeTypeTypes(String internalTypeName) {
-        if (cache.internalTypeNameToTypeTypes.containsKey(internalTypeName)) {
-            return cache.internalTypeNameToTypeTypes.get(internalTypeName);
+        CachedTypeTypes cached = cache.internalTypeNameToTypeTypes.get(internalTypeName);
+
+        if (cached != null) {
+            return cached.typeTypes();
         }
 
         TypeTypes typeTypes = null;
@@ -1143,7 +1155,7 @@ public class TypeMaker {
             } else if (classPathLoader.canLoad(internalTypeName)) {
                 typeTypes = makeTypeTypes(internalTypeName, classPathLoader.load(internalTypeName));
             }
-            cache.internalTypeNameToTypeTypes.put(internalTypeName, typeTypes);
+            cache.internalTypeNameToTypeTypes.put(internalTypeName, new CachedTypeTypes(typeTypes));
         } catch (Exception e) {
             assert ExceptionUtil.printStackTrace(e);
         }
@@ -1610,6 +1622,10 @@ public class TypeMaker {
         return exceptionTypeNames;
     }
 
+    /** The result of a class lookup, which is cached even when the class is not found */
+    private record CachedTypeTypes(TypeTypes typeTypes) {
+    }
+
     private record MethodAttributes(String signature, List<String> exceptionTypeNames) {
     }
 
@@ -1621,9 +1637,9 @@ public class TypeMaker {
         key = internalTypeName + ':' + name + ':' + parameterCount;
 
         if (parameterCount > 0) {
-            cache.internalTypeNameMethodNameParameterCountToDeclaredParameterTypes.computeIfAbsent(key, k -> new HashSet<>()).add(methodTypes.getParameterTypes());
+            cache.internalTypeNameMethodNameParameterCountToDeclaredParameterTypes.computeIfAbsent(key, k -> ConcurrentHashMap.newKeySet()).add(methodTypes.getParameterTypes());
             if ((accessFlags & Const.ACC_STATIC) != 0) {
-                cache.internalTypeNameMethodNameParameterCountToStaticParameterTypes.computeIfAbsent(key, k -> new HashSet<>()).add(methodTypes.getParameterTypes());
+                cache.internalTypeNameMethodNameParameterCountToStaticParameterTypes.computeIfAbsent(key, k -> ConcurrentHashMap.newKeySet()).add(methodTypes.getParameterTypes());
             }
         } else {
             cache.internalTypeNameMethodNameParameterCountToDeclaredParameterTypes.computeIfAbsent(key, k -> Collections.emptySet());
@@ -1631,7 +1647,12 @@ public class TypeMaker {
     }
 
     private void putInternalTypeNameFieldNameToType(String key, Type value) {
-        cache.internalTypeNameFieldNameToType.put(key, value);
+        // An unreadable signature gives no type, and a ConcurrentHashMap holds no null value
+        if (value == null) {
+            cache.internalTypeNameFieldNameToType.remove(key);
+        } else {
+            cache.internalTypeNameFieldNameToType.put(key, value);
+        }
     }
 
     private Object[] loadClassFile(String internalTypeName, DataInput reader) throws IOException {
@@ -1865,13 +1886,13 @@ public class TypeMaker {
                 }
             }
 
-            Set<BaseType> declaredParameterTypes = cache.internalTypeNameMethodNameParameterCountToDeclaredParameterTypes.get(key);
+            // Wait for the class to be completely registered: another instance may still be adding its methods
+            if (cache.loaded.computeIfAbsent(internalTypeName, this::loadFieldsAndMethods)) {
+                Set<BaseType> declaredParameterTypes = cache.internalTypeNameMethodNameParameterCountToDeclaredParameterTypes.get(key);
 
-            if (declaredParameterTypes == null && cache.loaded.computeIfAbsent(internalTypeName, this::loadFieldsAndMethods)) {
-                declaredParameterTypes = cache.internalTypeNameMethodNameParameterCountToDeclaredParameterTypes.get(key);
-            }
-            if (declaredParameterTypes != null) {
-                setOfParameterTypes.addAll(declaredParameterTypes);
+                if (declaredParameterTypes != null) {
+                    setOfParameterTypes.addAll(declaredParameterTypes);
+                }
             }
 
             cache.internalTypeNameMethodNameParameterCountToParameterTypes.put(key, setOfParameterTypes);
