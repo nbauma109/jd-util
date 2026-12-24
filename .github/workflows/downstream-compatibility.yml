@@ -182,15 +182,15 @@ jobs:
           fail-on-cache-miss: true
       - name: Restore library build dependencies
         id: m2-local-cache
-        if: matrix.repository == 'jd-core' && matrix.suite != 'other-tests'
+        if: matrix.repository != 'jd-core' || matrix.suite != 'other-tests'
         uses: actions/cache/restore@v6
         with:
           path: downstream/target/m2-local
-          key: ${{ runner.os }}-downstream-m2-local-${{ hashFiles('downstream/pom.xml') }}
+          key: ${{ runner.os }}-downstream-${{ matrix.repository }}-m2-local-${{ hashFiles('downstream/pom.xml') }}
           restore-keys: |
-            ${{ runner.os }}-downstream-m2-local-
+            ${{ runner.os }}-downstream-${{ matrix.repository }}-m2-local-
       - name: Seed nested Maven repository from prepared dependencies
-        if: matrix.repository == 'jd-core' && matrix.suite != 'other-tests'
+        if: matrix.repository != 'jd-core' || matrix.suite != 'other-tests'
         shell: bash
         run: |
           mkdir -p downstream/target/m2-local
@@ -233,7 +233,7 @@ jobs:
 
           mvn -V -B --no-transfer-progress "${arguments[@]}" test jacoco:report
       - name: Save library build dependencies
-        if: github.ref == 'refs/heads/master' && steps.m2-local-cache.outputs.cache-hit != 'true' && matrix.repository == 'jd-core' && matrix.suite != 'other-tests'
+        if: github.ref == 'refs/heads/master' && steps.m2-local-cache.outputs.cache-hit != 'true' && (matrix.repository != 'jd-core' || matrix.suite != 'other-tests')
         uses: actions/cache/save@v6
         with:
           path: downstream/target/m2-local
