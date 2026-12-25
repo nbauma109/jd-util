@@ -613,6 +613,8 @@ public class ExpressionVisitor extends TypeVisitor {
         tokens.addLineNumberToken(expression);
         if (inVarArgParam && expression.getArrayInitializer() != null) {
             ArrayVariableInitializer arrayInitializer = expression.getArrayInitializer();
+            // Only the varargs array itself is expanded, not the arrays among its elements
+            inVarArgParam = false;
             if (arrayInitializer.isList()) {
                 Iterator<VariableInitializer> iterator = arrayInitializer.getList().iterator();
                 while (iterator.hasNext()) {
@@ -624,6 +626,7 @@ public class ExpressionVisitor extends TypeVisitor {
             } else {
                 safeAccept(arrayInitializer.getFirst());
             }
+            inVarArgParam = true;
         } else {
             tokens.add(NEW);
             tokens.add(TextToken.SPACE);

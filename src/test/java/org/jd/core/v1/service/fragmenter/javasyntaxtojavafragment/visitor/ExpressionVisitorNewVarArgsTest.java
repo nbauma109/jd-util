@@ -106,6 +106,19 @@ public class ExpressionVisitorNewVarArgsTest {
     }
 
     @Test
+    public void varArgsConstructorKeepsNestedArrays() {
+        Type stringArrayArray = ObjectType.TYPE_STRING.createType(2);
+        ArrayVariableInitializer outer = new ArrayVariableInitializer(STRING_ARRAY);
+        outer.add(new ExpressionVariableInitializer(stringArray("a")));
+        outer.add(new ExpressionVariableInitializer(emptyStringArray()));
+
+        String printed = print(newHolder(true, new NewInitializedArray(0, stringArrayArray, outer)));
+
+        assertTrue(printed, printed.startsWith("new Holder(new String[]"));
+        assertTrue(printed, printed.endsWith(", new String[0])"));
+    }
+
+    @Test
     public void nonVarArgsConstructorKeepsExplicitArray() {
         String initialized = print(newHolder(false, stringArray("a", "b")));
         assertTrue(initialized, initialized.startsWith("new Holder(new String[]"));

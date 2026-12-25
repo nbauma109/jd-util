@@ -37,6 +37,11 @@ public class NewExpression extends AbstractLineNumberExpression {
         return varArgs;
     }
 
+    /**
+     * Controls whether the trailing array argument is printed as separate arguments. Set it to
+     * {@code false} to keep the array where expanding it would select another constructor or
+     * change the meaning of an argument.
+     */
     public void setVarArgs(boolean varArgs) {
         this.varArgs = varArgs;
     }
