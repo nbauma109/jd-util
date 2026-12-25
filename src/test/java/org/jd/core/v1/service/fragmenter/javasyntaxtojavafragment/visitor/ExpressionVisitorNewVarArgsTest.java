@@ -119,6 +119,35 @@ public class ExpressionVisitorNewVarArgsTest {
     }
 
     @Test
+    public void arrayReceiverInsideVarArgsArgumentIsKept() {
+        MethodInvocationExpression clone = new MethodInvocationExpression(STRING_ARRAY, emptyStringArray(),
+                "[Ljava/lang/String;", "clone", "()Ljava/lang/Object;", null);
+
+        assertEquals("new Holder(new String[0].clone())", print(newHolder(true, clone)));
+    }
+
+    @Test
+    public void varArgsConstructorOmitsEmptyInitializer() {
+        assertEquals("new Holder()", print(newHolder(true, stringArray())));
+
+        Expressions args = new Expressions(List.of(new IntegerConstantExpression(PrimitiveType.TYPE_INT, 7), stringArray()));
+        assertEquals("new Holder(7)", print(newHolder(true, args)));
+    }
+
+    @Test
+    public void varArgsConstructorKeepsByteAndShortArrays() {
+        for (PrimitiveType elementType : List.of(PrimitiveType.TYPE_BYTE, PrimitiveType.TYPE_SHORT)) {
+            ArrayVariableInitializer initializer = new ArrayVariableInitializer(elementType);
+            initializer.add(new ExpressionVariableInitializer(new IntegerConstantExpression(elementType, 1)));
+            NewInitializedArray array = new NewInitializedArray(0, elementType.createType(1), initializer);
+
+            String printed = print(newHolder(true, array));
+
+            assertTrue(printed, printed.startsWith("new Holder(new " + elementType.getName() + "[]"));
+        }
+    }
+
+    @Test
     public void nonVarArgsConstructorKeepsExplicitArray() {
         String initialized = print(newHolder(false, stringArray("a", "b")));
         assertTrue(initialized, initialized.startsWith("new Holder(new String[]"));
