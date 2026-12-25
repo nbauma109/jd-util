@@ -27,7 +27,7 @@ jobs:
       matrix:
         # The versions with long term support
         java: [ 17, 21, 25 ]
-        distribution: [ temurin, zulu, liberica, microsoft, corretto, oracle, sapmachine, semeru, dragonwell, graalvm, graalvm-community, jetbrains, kona, liberica-nik, oracle-openjdk, redhat ]
+        distribution: [ temurin, zulu, liberica, microsoft, corretto, oracle, sapmachine, dragonwell, graalvm, graalvm-community, jetbrains, kona, liberica-nik, oracle-openjdk, redhat ]
         exclude:
           # setup-java finds no release of these for the version
           - java: 17
