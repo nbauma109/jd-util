@@ -15,6 +15,7 @@ import org.jd.core.v1.model.javafragment.StartBlockFragment;
 import org.jd.core.v1.model.javafragment.StartBodyFragment;
 import org.jd.core.v1.model.javafragment.StartStatementsBlockFragment.Group;
 import org.jd.core.v1.model.javafragment.TokensFragment;
+import org.jd.core.v1.model.javasyntax.declaration.ExpressionVariableInitializer;
 import org.jd.core.v1.model.javasyntax.declaration.ArrayVariableInitializer;
 import org.jd.core.v1.model.javasyntax.declaration.BodyDeclaration;
 import org.jd.core.v1.model.javasyntax.declaration.VariableInitializer;
@@ -304,8 +305,9 @@ public class ExpressionVisitor extends TypeVisitor {
         argument.accept(this);
     }
 
-    private static boolean endsWithEmptyArray(Expressions list, int remaining) {
-        return remaining == 1 && isEmptyArray(list.getLast());
+    // Only an empty array passed as the varargs argument is omitted, along with its separator
+    private boolean endsWithEmptyArray(Expressions list, int remaining) {
+        return remaining == 1 && inVarArgMethod && list.size() >= parameterTypeCount && isEmptyArray(list.getLast());
     }
 
     private static boolean isEmptyArray(Expression expression) {
@@ -645,12 +647,32 @@ public class ExpressionVisitor extends TypeVisitor {
 
     /**
      * The elements of a byte or short array may be int constants, which only an array initializer
-     * converts implicitly: passed as separate arguments, they would not compile.
+     * converts implicitly: passed as separate arguments, they would not compile. Neither would bare
+     * nested initializers. A single element which is null or an array of the same depth would be
+     * read as the varargs array itself.
      */
     private static boolean isExpandable(NewInitializedArray expression) {
+        ArrayVariableInitializer initializer = expression.getArrayInitializer();
+        if (initializer == null) {
+            return false;
+        }
+        if (initializer.isEmpty()) {
+            return true;
+        }
         Type type = expression.getType();
-        return expression.getArrayInitializer() != null && (isEmptyArray(expression)
-                || !type.equals(PrimitiveType.TYPE_BYTE.createType(1)) && !type.equals(PrimitiveType.TYPE_SHORT.createType(1)));
+        if (type.equals(PrimitiveType.TYPE_BYTE.createType(1)) || type.equals(PrimitiveType.TYPE_SHORT.createType(1))) {
+            return false;
+        }
+        for (VariableInitializer element : initializer) {
+            if (!(element instanceof ExpressionVariableInitializer)) {
+                return false;
+            }
+        }
+        if (initializer.size() > 1) {
+            return true;
+        }
+        Expression sole = ((ExpressionVariableInitializer) initializer.getFirst()).getExpression();
+        return !sole.isNullExpression() && sole.getType().getDimension() < type.getDimension();
     }
 
     private void removeTrailingComma() {

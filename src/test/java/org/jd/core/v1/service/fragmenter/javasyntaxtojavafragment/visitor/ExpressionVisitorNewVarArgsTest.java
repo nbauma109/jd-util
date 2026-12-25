@@ -14,23 +14,29 @@ import org.jd.core.v1.model.javasyntax.expression.BaseExpression;
 import org.jd.core.v1.model.javasyntax.expression.Expression;
 import org.jd.core.v1.model.javasyntax.expression.Expressions;
 import org.jd.core.v1.model.javasyntax.expression.IntegerConstantExpression;
+import org.jd.core.v1.model.javasyntax.expression.LambdaIdentifiersExpression;
 import org.jd.core.v1.model.javasyntax.expression.MethodInvocationExpression;
 import org.jd.core.v1.model.javasyntax.expression.NewArray;
 import org.jd.core.v1.model.javasyntax.expression.NewExpression;
 import org.jd.core.v1.model.javasyntax.expression.NewInitializedArray;
+import org.jd.core.v1.model.javasyntax.expression.NullExpression;
 import org.jd.core.v1.model.javasyntax.expression.StringConstantExpression;
 import org.jd.core.v1.model.javasyntax.expression.ThisExpression;
+import org.jd.core.v1.model.javasyntax.statement.ExpressionStatement;
+import org.jd.core.v1.model.javasyntax.statement.Statements;
 import org.jd.core.v1.model.javasyntax.type.ObjectType;
 import org.jd.core.v1.model.javasyntax.type.PrimitiveType;
 import org.jd.core.v1.model.javasyntax.type.Type;
-import org.jd.core.v1.model.token.Token;
+import org.jd.core.v1.model.message.DecompileContext;
 import org.jd.core.v1.printer.PlainTextPrinter;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker;
 import org.jd.core.v1.service.fragmenter.javasyntaxtojavafragment.util.JavaFragmentFactory;
-import org.jd.core.v1.service.writer.visitor.PrintTokenVisitor;
+import org.jd.core.v1.service.layouter.LayoutFragmentProcessor;
+import org.jd.core.v1.service.tokenizer.javafragmenttotoken.JavaFragmentToTokenProcessor;
+import org.jd.core.v1.service.writer.WriteTokenProcessor;
 import org.junit.Test;
 
-import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import static org.apache.bcel.Const.ACC_VARARGS;
@@ -54,22 +60,23 @@ public class ExpressionVisitorNewVarArgsTest {
     }
 
     private static String print(Expression expression, String currentMethodName) {
-        StatementVisitor visitor = new StatementVisitor(new ClassPathLoader(), "test/Test", MAJOR_1_8, JavaFragmentFactory.newImportsFragment());
+        CompilationUnitVisitor visitor = new CompilationUnitVisitor(new ClassPathLoader(), "test/Test", MAJOR_1_8, JavaFragmentFactory.newImportsFragment());
         visitor.tokens = visitor.new Tokens();
         visitor.currentMethodName = currentMethodName;
         expression.accept(visitor);
+        visitor.fragments.addTokensFragment(visitor.tokens);
 
-        List<Token> tokens = new ArrayList<>(visitor.tokens);
         PlainTextPrinter printer = new PlainTextPrinter();
-        PrintTokenVisitor tokenPrinter = new PrintTokenVisitor();
-        printer.start(0, 0, 0);
-        printer.startLine(0);
-        tokenPrinter.start(printer, tokens);
-        tokens.forEach(token -> token.accept(tokenPrinter));
-        tokenPrinter.end();
-        printer.endLine();
-        printer.end();
-        return printer.toString().replaceAll("/\\*[^*]*\\*/", "").strip();
+        DecompileContext context = new DecompileContext();
+        context.setBody(visitor.getFragments());
+        context.setPrinter(printer);
+        context.setConfiguration(Collections.emptyMap());
+        context.setMainInternalTypeName("test/Test");
+        context.setMajorVersion(MAJOR_1_8);
+        new LayoutFragmentProcessor().process(context);
+        context.setTokens(new JavaFragmentToTokenProcessor().process(context.getBody()));
+        new WriteTokenProcessor().process(context);
+        return printer.toString().replaceAll("/\\*[^*]*\\*/", "").replaceAll("\\s+", " ").strip();
     }
 
     private static NewInitializedArray stringArray(String... values) {
@@ -166,6 +173,58 @@ public class ExpressionVisitorNewVarArgsTest {
         assertEquals("join(\"a\", \"b\")", print(invocation, "other"));
         String recursive = print(invocation, "join");
         assertTrue(recursive, recursive.startsWith("join(new String[]"));
+    }
+
+    private static NewInitializedArray arrayOf(Type elementType, int dimension, Expression... elements) {
+        ArrayVariableInitializer initializer = new ArrayVariableInitializer(elementType.createType(dimension - 1));
+        for (Expression element : elements) {
+            initializer.add(new ExpressionVariableInitializer(element));
+        }
+        return new NewInitializedArray(0, elementType.createType(dimension), initializer);
+    }
+
+    @Test
+    public void varArgsConstructorKeepsSoleElementWhichWouldBeReadAsTheArray() {
+        assertEquals("new Holder(new String[] { null })",
+                print(newHolder(true, arrayOf(ObjectType.TYPE_STRING, 1, new NullExpression(ObjectType.TYPE_STRING)))));
+        assertEquals("new Holder(new Object[] { new String[0] })",
+                print(newHolder(true, arrayOf(ObjectType.TYPE_OBJECT, 1, emptyStringArray()))));
+        assertEquals("new Holder(null, null)", print(newHolder(true, arrayOf(ObjectType.TYPE_STRING, 1,
+                new NullExpression(ObjectType.TYPE_STRING), new NullExpression(ObjectType.TYPE_STRING)))));
+    }
+
+    @Test
+    public void varArgsConstructorKeepsArrayOfBareInitializers() {
+        ArrayVariableInitializer row = new ArrayVariableInitializer(PrimitiveType.TYPE_INT);
+        row.add(new ExpressionVariableInitializer(new IntegerConstantExpression(PrimitiveType.TYPE_INT, 1)));
+        ArrayVariableInitializer rows = new ArrayVariableInitializer(PrimitiveType.TYPE_INT.createType(1));
+        rows.add(row);
+
+        String printed = print(newHolder(true, new NewInitializedArray(0, PrimitiveType.TYPE_INT.createType(2), rows)));
+
+        assertTrue(printed, printed.startsWith("new Holder(new int[][] {"));
+    }
+
+    @Test
+    public void nonVarArgsInvocationSeparatesBlockLambdaFromRetainedEmptyArray() {
+        ThisExpression receiver = new ThisExpression(HOLDER);
+        MethodInvocationExpression work = new MethodInvocationExpression(0, PrimitiveType.TYPE_VOID, receiver,
+                "test/Holder", "work", "()V", null, new TypeMaker.MethodTypes());
+        Statements statements = new Statements();
+        statements.add(new ExpressionStatement(work));
+        statements.add(new ExpressionStatement(work));
+        LambdaIdentifiersExpression lambda = new LambdaIdentifiersExpression(0,
+                new ObjectType("java/lang/Runnable", "java.lang.Runnable", "Runnable"), PrimitiveType.TYPE_VOID, List.of(), statements);
+
+        for (Expression array : List.of(stringArray(), emptyStringArray())) {
+            MethodInvocationExpression invocation = new MethodInvocationExpression(0, PrimitiveType.TYPE_VOID, receiver,
+                    "test/Holder", "run", "(Ljava/lang/Runnable;[Ljava/lang/String;)V",
+                    new Expressions(List.of(lambda, array)), new TypeMaker.MethodTypes());
+
+            String printed = print(invocation);
+
+            assertTrue(printed, printed.contains("}, new String["));
+        }
     }
 
     @Test
