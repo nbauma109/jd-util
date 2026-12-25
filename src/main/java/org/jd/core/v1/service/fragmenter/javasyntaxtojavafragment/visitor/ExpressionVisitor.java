@@ -307,13 +307,12 @@ public class ExpressionVisitor extends TypeVisitor {
 
     // Only an empty array passed as the varargs argument is omitted, along with its separator
     private boolean endsWithEmptyArray(Expressions list, int remaining) {
-        return remaining == 1 && inVarArgMethod && list.size() >= parameterTypeCount && isEmptyArray(list.getLast());
+        return remaining == 1 && inVarArgMethod && isEmptyArray(list.getLast());
     }
 
     private static boolean isEmptyArray(Expression expression) {
         if (expression instanceof NewInitializedArray newInitializedArray) {
-            ArrayVariableInitializer initializer = newInitializedArray.getArrayInitializer();
-            return initializer != null && initializer.isEmpty();
+            return newInitializedArray.getArrayInitializer().isEmpty();
         }
         return expression instanceof NewArray newArray && newArray.isEmptyNewArray();
     }
@@ -653,9 +652,6 @@ public class ExpressionVisitor extends TypeVisitor {
      */
     private static boolean isExpandable(NewInitializedArray expression) {
         ArrayVariableInitializer initializer = expression.getArrayInitializer();
-        if (initializer == null) {
-            return false;
-        }
         if (initializer.isEmpty()) {
             return true;
         }

@@ -24,6 +24,7 @@ import org.jd.core.v1.model.javasyntax.expression.StringConstantExpression;
 import org.jd.core.v1.model.javasyntax.expression.ThisExpression;
 import org.jd.core.v1.model.javasyntax.statement.ExpressionStatement;
 import org.jd.core.v1.model.javasyntax.statement.Statements;
+import org.jd.core.v1.model.javasyntax.type.GenericType;
 import org.jd.core.v1.model.javasyntax.type.ObjectType;
 import org.jd.core.v1.model.javasyntax.type.PrimitiveType;
 import org.jd.core.v1.model.javasyntax.type.Type;
@@ -191,6 +192,15 @@ public class ExpressionVisitorNewVarArgsTest {
                 print(newHolder(true, arrayOf(ObjectType.TYPE_OBJECT, 1, emptyStringArray()))));
         NewArray ints = new NewArray(0, PrimitiveType.TYPE_INT.createType(1), new IntegerConstantExpression(PrimitiveType.TYPE_INT, 1));
         assertEquals("new Holder(new int[1])", print(newHolder(true, arrayOf(ObjectType.TYPE_OBJECT, 1, ints))));
+        NewArray rows = new NewArray(0, ObjectType.TYPE_STRING.createType(2), new IntegerConstantExpression(PrimitiveType.TYPE_INT, 1));
+        assertTrue(print(newHolder(true, arrayOf(ObjectType.TYPE_OBJECT, 1, rows))).startsWith("new Holder(new Object[] {"));
+        NullExpression generic = new NullExpression(new GenericType("T", 1)) {
+            @Override
+            public boolean isNullExpression() {
+                return false;
+            }
+        };
+        assertTrue(print(newHolder(true, arrayOf(ObjectType.TYPE_OBJECT, 1, generic))).startsWith("new Holder(new Object[] {"));
         assertEquals("new Holder(null, null)", print(newHolder(true, arrayOf(ObjectType.TYPE_STRING, 1,
                 new NullExpression(ObjectType.TYPE_STRING), new NullExpression(ObjectType.TYPE_STRING)))));
     }
