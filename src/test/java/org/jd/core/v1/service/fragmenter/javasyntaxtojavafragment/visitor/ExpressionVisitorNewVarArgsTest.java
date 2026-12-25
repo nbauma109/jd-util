@@ -189,6 +189,8 @@ public class ExpressionVisitorNewVarArgsTest {
                 print(newHolder(true, arrayOf(ObjectType.TYPE_STRING, 1, new NullExpression(ObjectType.TYPE_STRING)))));
         assertEquals("new Holder(new Object[] { new String[0] })",
                 print(newHolder(true, arrayOf(ObjectType.TYPE_OBJECT, 1, emptyStringArray()))));
+        NewArray ints = new NewArray(0, PrimitiveType.TYPE_INT.createType(1), new IntegerConstantExpression(PrimitiveType.TYPE_INT, 1));
+        assertEquals("new Holder(new int[1])", print(newHolder(true, arrayOf(ObjectType.TYPE_OBJECT, 1, ints))));
         assertEquals("new Holder(null, null)", print(newHolder(true, arrayOf(ObjectType.TYPE_STRING, 1,
                 new NullExpression(ObjectType.TYPE_STRING), new NullExpression(ObjectType.TYPE_STRING)))));
     }

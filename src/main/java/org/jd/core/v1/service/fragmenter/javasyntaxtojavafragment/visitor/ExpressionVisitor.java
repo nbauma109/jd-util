@@ -648,8 +648,8 @@ public class ExpressionVisitor extends TypeVisitor {
     /**
      * The elements of a byte or short array may be int constants, which only an array initializer
      * converts implicitly: passed as separate arguments, they would not compile. Neither would bare
-     * nested initializers. A single element which is null or an array of the same depth would be
-     * read as the varargs array itself.
+     * nested initializers. A single element which is null, or an array which fits the type of the
+     * varargs array, would be read as that array itself.
      */
     private static boolean isExpandable(NewInitializedArray expression) {
         ArrayVariableInitializer initializer = expression.getArrayInitializer();
@@ -672,7 +672,18 @@ public class ExpressionVisitor extends TypeVisitor {
             return true;
         }
         Expression sole = ((ExpressionVariableInitializer) initializer.getFirst()).getExpression();
-        return !sole.isNullExpression() && sole.getType().getDimension() < type.getDimension();
+        if (sole.isNullExpression()) {
+            return false;
+        }
+        Type soleType = sole.getType();
+        // An 'int[]' is no 'Object[]': it stays an element
+        return soleType.getDimension() < type.getDimension()
+                || soleType.getDimension() == type.getDimension() && isPrimitiveArray(soleType);
+    }
+
+    // The descriptor of a primitive array is its brackets followed by a single letter
+    private static boolean isPrimitiveArray(Type type) {
+        return type instanceof ObjectType objectType && objectType.getDescriptor().length() == objectType.getDimension() + 1;
     }
 
     private void removeTrailingComma() {
