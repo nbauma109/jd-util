@@ -14,15 +14,18 @@ import org.jd.core.v1.model.javasyntax.expression.BaseExpression;
 import org.jd.core.v1.model.javasyntax.expression.Expression;
 import org.jd.core.v1.model.javasyntax.expression.Expressions;
 import org.jd.core.v1.model.javasyntax.expression.IntegerConstantExpression;
+import org.jd.core.v1.model.javasyntax.expression.MethodInvocationExpression;
 import org.jd.core.v1.model.javasyntax.expression.NewArray;
 import org.jd.core.v1.model.javasyntax.expression.NewExpression;
 import org.jd.core.v1.model.javasyntax.expression.NewInitializedArray;
 import org.jd.core.v1.model.javasyntax.expression.StringConstantExpression;
+import org.jd.core.v1.model.javasyntax.expression.ThisExpression;
 import org.jd.core.v1.model.javasyntax.type.ObjectType;
 import org.jd.core.v1.model.javasyntax.type.PrimitiveType;
 import org.jd.core.v1.model.javasyntax.type.Type;
 import org.jd.core.v1.model.token.Token;
 import org.jd.core.v1.printer.PlainTextPrinter;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker;
 import org.jd.core.v1.service.fragmenter.javasyntaxtojavafragment.util.JavaFragmentFactory;
 import org.jd.core.v1.service.writer.visitor.PrintTokenVisitor;
 import org.junit.Test;
@@ -30,6 +33,7 @@ import org.junit.Test;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.apache.bcel.Const.ACC_VARARGS;
 import static org.apache.bcel.Const.MAJOR_1_8;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -46,8 +50,13 @@ public class ExpressionVisitorNewVarArgsTest {
     private static final Type STRING_ARRAY = ObjectType.TYPE_STRING.createType(1);
 
     private static String print(Expression expression) {
+        return print(expression, null);
+    }
+
+    private static String print(Expression expression, String currentMethodName) {
         StatementVisitor visitor = new StatementVisitor(new ClassPathLoader(), "test/Test", MAJOR_1_8, JavaFragmentFactory.newImportsFragment());
         visitor.tokens = visitor.new Tokens();
+        visitor.currentMethodName = currentMethodName;
         expression.accept(visitor);
 
         List<Token> tokens = new ArrayList<>(visitor.tokens);
@@ -103,6 +112,18 @@ public class ExpressionVisitorNewVarArgsTest {
         assertNotEquals("new Holder(\"a\", \"b\")", initialized);
 
         assertEquals("new Holder(new String[0])", print(newHolder(false, emptyStringArray())));
+    }
+
+    @Test
+    public void recursiveVarArgsInvocationKeepsExplicitArray() {
+        TypeMaker.MethodTypes methodTypes = new TypeMaker.MethodTypes();
+        methodTypes.setAccessFlags(ACC_VARARGS);
+        MethodInvocationExpression invocation = new MethodInvocationExpression(0, PrimitiveType.TYPE_VOID,
+                new ThisExpression(HOLDER), "test/Holder", "join", "([Ljava/lang/String;)V", stringArray("a", "b"), methodTypes);
+
+        assertEquals("join(\"a\", \"b\")", print(invocation, "other"));
+        String recursive = print(invocation, "join");
+        assertTrue(recursive, recursive.startsWith("join(new String[]"));
     }
 
     @Test
