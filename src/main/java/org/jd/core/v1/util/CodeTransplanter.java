@@ -46,12 +46,15 @@ final class CodeTransplanter {
      * The body found between {@code start} and {@code end} in the origin source, ready to replace one of the target source.
      */
     String adapt(String originSource, int start, int end) {
+        Set<String> parameters = new HashSet<>(origin.parameterNames(start));
         StringBuilder adapted = new StringBuilder();
         int copied = start;
         for (int i = 0; i < origin.tokens.size(); i++) {
             JavaToken token = origin.tokens.get(i);
             boolean isInBody = token.start() >= start && token.end() <= end;
-            String replacement = isInBody && origin.mayNameAType(i) ? qualifiedNameIfNeeded(token.image()) : null;
+            boolean isType = isInBody && origin.mayNameAType(i)
+                    && (!parameters.contains(token.image()) || origin.isUsedAsAType(i));
+            String replacement = isType ? qualifiedNameIfNeeded(token.image()) : null;
             if (replacement != null) {
                 adapted.append(originSource, copied, token.start()).append(replacement);
                 copied = token.end();
@@ -202,6 +205,11 @@ final class CodeTransplanter {
                 }
             }
             return -1;
+        }
+
+        /** Whether the name at {@code i}, which a variable also bears, is instantiated or declares a variable. */
+        private boolean isUsedAsAType(int i) {
+            return is(i - 1, "new") || tokens.get(i + 1).isIdentifierOrKeyword();
         }
 
         private int readHeader(int keyword) {

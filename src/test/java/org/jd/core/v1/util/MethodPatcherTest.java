@@ -460,4 +460,43 @@ public class MethodPatcherTest {
 
         assertEquals(code, patch(code, fallback));
     }
+
+    @Test
+    public void aParameterWhichBearsTheNameOfATypeIsNotQualified() throws ParseException {
+        String body = "Date copy = new Date(Date.getTime());\n        return Date;";
+        String result = patch(file("import java.sql.Date;\n", failed("Object broken(Object Date)")),
+                file("import java.util.Date;\n", working("Object broken(Object Date)", body)));
+
+        String expected = body.replace("Date copy = new Date(", "java.util.Date copy = new java.util.Date(");
+        assertEquals("{\n        " + expected + "\n    }", patchedBody(result));
+    }
+
+    @Test
+    public void aNestedMethodIsNotPatchedWhenItsEnclosingMethodNamesItsParametersOtherwise() throws ParseException {
+        String local = "class Local {\n int run() {\n %s\n }\n }";
+        String code = source(working("void outer(int value)", String.format(local, "// " + FAILED + "4")));
+        String fallback = source(working("void outer(int other)", String.format(local, "return other;")));
+
+        assertEquals(code, patch(code, fallback));
+    }
+
+    @Test
+    public void overloadsWithTheSameSimpleTypeNamesAreLeftAsTheyAre() throws ParseException {
+        String code = source(failed("int m(java.util.Date date)"), failed("int m(java.sql.Date date)"));
+        String fallback = source(working("int m(java.sql.Date date)", "return 2;"),
+                working("int m(java.util.Date date)", "return 1;"));
+
+        assertEquals(code, patch(code, fallback));
+    }
+
+    @Test
+    public void aMethodNestedInAnAmbiguousOverloadIsLeftAsItIs() throws ParseException {
+        String local = "class Local {\n void run() {\n %s\n }\n }";
+        String code = source(working("void m(java.util.Date date)", String.format(local, "// " + FAILED + "4")),
+                working("void m(java.sql.Date date)", "a();"));
+        String fallback = source(working("void m(java.util.Date date)", String.format(local, "go();")),
+                working("void m(java.sql.Date date)", "a();"));
+
+        assertEquals(code, patch(code, fallback));
+    }
 }
