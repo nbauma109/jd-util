@@ -200,6 +200,44 @@ public class MethodPatcherTest {
     }
 
     @Test
+    public void typesWhichNeedNoImportGetNone() throws ParseException {
+        String code = file("import static java.util.Objects.requireNonNull;\nimport java.io.*;\n", "void a() { " + STUB + " }\n");
+        String fallback = file("import static java.util.Objects.hash;\nimport java.util.*;\nimport java.lang.Thread;\nimport demo.Helper;\n",
+                "void a() { new Thread(); new Helper(); hash(); }\n");
+
+        String result = MethodPatcher.patchCode(code, fallback);
+
+        assertEquals("package demo;\nimport static java.util.Objects.requireNonNull;\nimport java.io.*;\n", header(result));
+        assertEquals("{ new Thread(); new Helper(); hash(); }", patchedBody(result));
+    }
+
+    @Test
+    public void namesWhichAlreadyMeanTheSameAreNotQualified() throws ParseException {
+        String code = file("import java.lang.String;\nimport demo.Helper;\n", "void a() { " + STUB + " }\n");
+        String fallback = file("", "void a() { String s; Helper.run(); Runnable r = Helper::run; @Deprecated int i; }\n");
+
+        assertEquals("{ String s; Helper.run(); Runnable r = Helper::run; @Deprecated int i; }",
+                patchedBody(MethodPatcher.patchCode(code, fallback)));
+    }
+
+    @Test
+    public void aTypeOfTheDefaultPackageCannotBeQualified() throws ParseException {
+        String code = "import other.Helper;\nclass Calc {\n void a() { " + STUB + " }\n}\n";
+        String fallback = "class Calc {\n void a() { new Helper(); }\n}\n";
+
+        assertEquals("{ new Helper(); }", patchedBody(MethodPatcher.patchCode(code, fallback)));
+    }
+
+    @Test
+    public void aCompactConstructorHasNoParametersToRename() throws ParseException {
+        String code = "record Range(int from) {\n Range {\n " + STUB + "\n }\n}\n";
+        String fallback = "record Range(int from) {\n Range {\n check(from);\n }\n}\n";
+
+        assertEquals("record Range(int from) {\n Range " + MethodPatcher.PATCH_COMMENT + "{\n check(from);\n }\n}\n",
+                MethodPatcher.patchCode(code, fallback));
+    }
+
+    @Test
     public void parametersTakeTheNamesOfTheSource() throws ParseException {
         String code = file("", "void a(java.util.Map<String, int[]> second, int first) throws Exception { " + STUB + " }\n");
         String fallback = file("import java.util.Map;\n",
