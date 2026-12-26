@@ -38,9 +38,12 @@ public class NewExpression extends AbstractLineNumberExpression {
     }
 
     /**
-     * Controls whether the trailing array argument is printed as separate arguments. Set it to
-     * {@code false} to keep the array where expanding it would select another constructor or
-     * change the meaning of an argument.
+     * Controls whether the trailing array argument is printed as separate arguments. This applies
+     * to the {@code varArgs} argument of the constructors too.
+     * <p>
+     * Pass {@code true} only after checking that writing the elements out, or omitting an empty
+     * array, still selects the same constructor and keeps the meaning of every argument. The
+     * printer does not resolve overloads: that is the responsibility of the caller.
      */
     public void setVarArgs(boolean varArgs) {
         this.varArgs = varArgs;
