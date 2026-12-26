@@ -452,4 +452,68 @@ public class MethodPatcherTest {
 
         assertEquals(code, patch(code, fallback));
     }
+
+    @Test
+    public void parametersFollowedByArrayDimensionsAreRenamed() throws ParseException {
+        String code = source(failed("void broken(int first[][], int second[])"));
+        String fallback = source(working("void broken(int a[][], int[] b)", "use(a, b);"));
+
+        assertEquals("{\n        use(first, second);\n    }", patchedBody(patch(code, fallback)));
+    }
+
+    @Test
+    public void aParameterCapturedByANestedClassIsRenamed() throws ParseException {
+        String body = String.join("\n        ", "Object o = new Base<int[]>(value) {", "    int get() {", "        return value;",
+                "    }", "};", "int[] sizes = new int[value];");
+        String result = patch(source(failed("void broken(int arg)")), source(working("void broken(int value)", body)));
+
+        assertEquals("{\n        " + body.replace("value", "arg") + "\n    }", patchedBody(result));
+    }
+
+    @Test
+    public void aNestedClassWhichDeclaresAParameterNameAgainIsNotRenamed() throws ParseException {
+        String code = source(failed("void broken(int arg)"));
+        List<String> bodies = List.of(
+                "class Inner { int value; int get() { return this.value; } }",
+                "Object o = new Object() { List<String> value = null; };",
+                "Object o = new Object() { void set(int[] value) {} };",
+                "record Inner(int value) {}",
+                "Object o = new Map<String, List<int[]>>() { int value; };",
+                "Object o = new Object() { void set(String... value) {} };");
+
+        for (String body : bodies) {
+            assertEquals(body, code, patch(code, source(working("void broken(int value)", body))));
+        }
+    }
+
+    @Test
+    public void aNameWhichTheBodyAlreadyUsesIsNotGivenToAParameter() throws ParseException {
+        String code = source(failed("void broken(int arg)"));
+        String fallback = source(working("void broken(int value)", "int arg = value;"));
+
+        assertEquals(code, patch(code, fallback));
+    }
+
+    @Test
+    public void parametersMaySwapTheirNames() throws ParseException {
+        String code = source(failed("void broken(int b, int a)"));
+        String fallback = source(working("void broken(int a, int b)", "use(a, b);"));
+
+        assertEquals("{\n        use(b, a);\n    }", patchedBody(patch(code, fallback)));
+    }
+
+    @Test
+    public void whatOnlyLooksLikeADeclarationDoesNotPreventRenaming() throws ParseException {
+        String body = String.join("\n        ", "int[] sizes = new int[] { value };", "Object o = this.arg;",
+                "Object p = new Object() {", "    int get() {", "        use((int) value, this.value, 1 > value + 1);", "        return value;",
+                "    }", "};");
+        String other = working("void other()", "int arg = 0; class Value { int value; }");
+
+        String result = patch(source(failed("void broken(int arg)")), source(working("void broken(int value)", body), other));
+
+        // the field of the anonymous class keeps its name
+        String expected = body.replace("value", "arg").replace("this.arg, 1", "this.value, 1");
+
+        assertEquals("{\n        " + expected + "\n    }", patchedBody(result));
+    }
 }

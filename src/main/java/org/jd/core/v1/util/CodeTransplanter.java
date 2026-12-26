@@ -25,6 +25,12 @@ import java.util.TreeSet;
  */
 final class CodeTransplanter {
 
+    /** What may follow the name of a variable where it is declared. */
+    private static final Set<String> DECLARATOR_ENDS = Set.of("=", ";", ",", ")", "[", ":");
+
+    /** The keywords which may precede a name without declaring it. */
+    private static final Set<String> STATEMENT_KEYWORDS = Set.of("return", "throw", "case", "yield", "else", "assert", "do");
+
     private final Names target;
     private final Names origin;
     private final Set<String> added = new TreeSet<>();
@@ -35,11 +41,28 @@ final class CodeTransplanter {
     }
 
     /**
-     * Whether the two methods whose bodies start there list as many parameters. A compact constructor lists none, unlike the
-     * explicit form of the same constructor, and the body of one is not valid in the other.
+     * Whether {@link #adapt} can move the body found between {@code start} and {@code end} in the origin source to the method
+     * whose body starts at {@code targetStart} in the target source. The two must list as many parameters: a compact
+     * constructor lists none, unlike the explicit form of the same constructor, and the body of one is not valid in the other.
+     * And the parameters which are renamed must not be confused with other names of the body.
      */
-    boolean canAdapt(int start, int targetStart) {
-        return origin.parameterNames(start).size() == target.parameterNames(targetStart).size();
+    boolean canAdapt(int start, int end, int targetStart) {
+        List<String> from = origin.parameterNames(start);
+        List<String> to = target.parameterNames(targetStart);
+        if (from.size() != to.size()) {
+            return false;
+        }
+        for (int i = 0; i < from.size(); i++) {
+            String name = from.get(i);
+            String newName = to.get(i);
+            // renaming is lexical: it cannot tell a parameter from a declaration which hides it in a nested class
+            boolean isAmbiguous = !name.equals(newName)
+                    && (origin.isRedeclared(name, start, end) || !from.contains(newName) && origin.isUsed(newName, start, end));
+            if (isAmbiguous) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -186,8 +209,9 @@ final class CodeTransplanter {
                 } else if (token.is("(") || token.is("<")) {
                     depth--;
                 }
-                // a name is followed by the closing parenthesis, or by a comma between two parameters
-                boolean isLast = i + 1 == end || depth == 1 && is(i + 1, ",");
+                // a name is followed, after any array dimensions, by the closing parenthesis or by the comma before the next one
+                int next = afterDimensions(i + 1);
+                boolean isLast = next == end || depth == 1 && is(next, ",");
                 if (isLast && token.isIdentifierOrKeyword()) {
                     names.add(0, token.image());
                 }
@@ -196,6 +220,14 @@ final class CodeTransplanter {
                 }
             }
             return names;
+        }
+
+        private int afterDimensions(int i) {
+            int next = i;
+            while (is(next, "[") || is(next, "]")) {
+                next++;
+            }
+            return next;
         }
 
         /** The index of the token which ends the parameter list, before any throws clause, or -1 if there is no list. */
@@ -211,6 +243,103 @@ final class CodeTransplanter {
                 }
             }
             return -1;
+        }
+
+        /** Whether {@code name} is written on its own, not as a member nor as a method, between the two offsets. */
+        private boolean isUsed(String name, int start, int end) {
+            for (int i = 0; i < tokens.size(); i++) {
+                JavaToken token = tokens.get(i);
+                if (token.start() >= start && token.end() <= end && token.is(name) && mayNameAType(i)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /** Whether a class declared between the two offsets declares {@code name} again. */
+        private boolean isRedeclared(String name, int start, int end) {
+            for (int i = 0; i < tokens.size(); i++) {
+                JavaToken token = tokens.get(i);
+                if (token.start() >= start && token.end() <= end) {
+                    int body = classBody(i);
+                    if (body >= 0 && declaresBetween(name, i, closingBrace(body))) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        /** The index of the brace which opens the class declared or instantiated at {@code i}, or -1 if there is none. */
+        private int classBody(int i) {
+            if (isDeclaration(i)) {
+                int brace = i;
+                while (!is(brace, "{")) {
+                    brace++;
+                }
+                return brace;
+            }
+            if (!is(i, "new")) {
+                return -1;
+            }
+            int next = argumentsOrDimensions(i + 1);
+            if (is(next, "[")) {
+                return -1;
+            }
+            int end = closing(next, "(", ")");
+            return is(end + 1, "{") ? end + 1 : -1;
+        }
+
+        /** The index of what follows the type name which starts at {@code i}, whose type arguments may hold brackets. */
+        private int argumentsOrDimensions(int i) {
+            int next = i;
+            int angles = 0;
+            while (angles > 0 || !is(next, "(") && !is(next, "[")) {
+                String image = tokens.get(next).image();
+                if ("<".equals(image)) {
+                    angles++;
+                } else if (image.startsWith(">")) {
+                    angles -= image.length();
+                }
+                next++;
+            }
+            return next;
+        }
+
+        private int closingBrace(int opening) {
+            return closing(opening, "{", "}");
+        }
+
+        private int closing(int opening, String open, String close) {
+            int depth = 0;
+            int i = opening;
+            do {
+                if (is(i, open)) {
+                    depth++;
+                } else if (is(i, close)) {
+                    depth--;
+                }
+                i++;
+            } while (depth > 0);
+            return i - 1;
+        }
+
+        private boolean declaresBetween(String name, int from, int to) {
+            for (int i = from + 1; i < to; i++) {
+                if (is(i, name) && followsAType(i) && DECLARATOR_ENDS.contains(tokens.get(i + 1).image())) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private boolean followsAType(int i) {
+            JavaToken previous = tokens.get(i - 1);
+            if (previous.isIdentifierOrKeyword()) {
+                return !STATEMENT_KEYWORDS.contains(previous.image());
+            }
+            // the lexer reads the ellipsis of a variable arity parameter as three dots
+            return previous.is("]") || previous.image().startsWith(">") || previous.is(".") && is(i - 2, ".");
         }
 
         private int readHeader(int keyword) {
