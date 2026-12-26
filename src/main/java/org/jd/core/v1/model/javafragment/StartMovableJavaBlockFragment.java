@@ -14,6 +14,13 @@ public class StartMovableJavaBlockFragment extends StartMovableBlockFragment imp
     public static final StartMovableJavaBlockFragment START_MOVABLE_FIELD_BLOCK = new StartMovableJavaBlockFragment(2);
     public static final StartMovableJavaBlockFragment START_MOVABLE_METHOD_BLOCK = new StartMovableJavaBlockFragment(3);
 
+    public static final StartMovableJavaBlockFragment START_PINNED_FIELD_BLOCK = new StartMovableJavaBlockFragment(2, true);
+    public static final StartMovableJavaBlockFragment START_PINNED_METHOD_BLOCK = new StartMovableJavaBlockFragment(3, true);
+
+    private StartMovableJavaBlockFragment(int type, boolean pinned) {
+        super(type, pinned);
+    }
+
     protected StartMovableJavaBlockFragment(int type) {
         super(type);
     }

@@ -663,6 +663,27 @@ public class ParserRealignerTest implements DefaultTest {
         }
     }
 
+    @Test
+    public void testEnumConstantsStayFirstWhenFieldsArePinned() throws Exception {
+        String source = String.join("\n",
+                "enum A {",
+                "  X(1), Y(2), Z(3);",
+                "  static final Object F = new Object();",
+                "  static final Object G = new Object();",
+                "  private final int value;",
+                "  static {",
+                "    /* 4 */ System.out.println(F);",
+                "    /* 5 */ System.out.println(G);",
+                "  }",
+                "  A(int value) {",
+                "    /* 9 */ this.value = value;",
+                "  }",
+                "}",
+                "");
+
+        assertCompiles(new ParserRealigner().realign(source));
+    }
+
     private void assertCompiles(String source) throws IOException {
         JavaFileObject file = new SimpleJavaFileObject(URI.create("string:///A.java"), JavaFileObject.Kind.SOURCE) {
             @Override
