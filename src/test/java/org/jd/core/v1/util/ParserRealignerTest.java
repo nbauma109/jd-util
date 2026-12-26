@@ -7,7 +7,6 @@
 
 package org.jd.core.v1.util;
 
-import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
 import org.jd.core.v1.model.javasyntax.declaration.InterfaceDeclaration;
 import org.jd.core.v1.model.javasyntax.reference.AnnotationReference;
@@ -16,7 +15,9 @@ import org.jd.core.v1.model.javasyntax.type.ObjectType;
 import org.jd.core.v1.parser.JavaParseResult;
 import org.jd.core.v1.parser.JdJavaSourceParser;
 import org.jd.core.v1.parser.ParseException;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -33,6 +34,9 @@ import static org.apache.bcel.Const.ACC_SYNTHETIC;
 import static org.junit.Assert.*;
 
 public class ParserRealignerTest implements DefaultTest {
+
+    @Rule
+    public final TemporaryFolder temporaryFolder = new TemporaryFolder();
 
     @Test
     public void testGrammarDeclarationPrefixes() throws ParseException {
@@ -625,16 +629,12 @@ public class ParserRealignerTest implements DefaultTest {
     }
 
     private void assertCompiles(String className, String source) throws IOException {
-        Path directory = Files.createTempDirectory("realigned");
-        try {
-            Path file = Files.writeString(directory.resolve(className + ".java"), source);
-            ByteArrayOutputStream errors = new ByteArrayOutputStream();
-            int status = ToolProvider.getSystemJavaCompiler().run(null, null, errors,
-                    "-proc:none", "-d", directory.toString(), file.toString());
-            assertEquals(errors.toString(UTF_8) + source, 0, status);
-        } finally {
-            FileUtils.deleteDirectory(directory.toFile());
-        }
+        Path directory = temporaryFolder.newFolder().toPath();
+        Path file = Files.writeString(directory.resolve(className + ".java"), source);
+        ByteArrayOutputStream errors = new ByteArrayOutputStream();
+        int status = ToolProvider.getSystemJavaCompiler().run(null, null, errors,
+                "-proc:none", "-d", directory.toString(), file.toString());
+        assertEquals(errors.toString(UTF_8) + source, 0, status);
     }
 
     private void testParseRealign(String inputName, String outputName)
