@@ -1,0 +1,247 @@
+/*
+ * Copyright (c) 2026 GPLv3
+ * This project is distributed under the GPLv3 license.
+ * This is a Copyleft license that gives the user the right to use,
+ * copy and modify the code freely for non-commercial purposes.
+ */
+
+package org.jd.core.v1.util;
+
+import org.jd.core.v1.parser.JavaToken;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+
+/**
+ * Moves a method body from one source file to another without changing the meaning of its names: its parameters take the
+ * names of the target ones, the imports that it needs are added to the target, and a type name which means something else
+ * there is qualified.
+ */
+final class CodeTransplanter {
+
+    private final Names target;
+    private final Names origin;
+    private final Set<String> added = new TreeSet<>();
+
+    CodeTransplanter(String targetSource, String originSource) {
+        this.target = new Names(JavaToken.scan(targetSource));
+        this.origin = new Names(JavaToken.scan(originSource));
+    }
+
+    /**
+     * The body found between {@code start} and {@code end} in the origin source, ready to replace the one which starts at
+     * {@code targetStart} in the target source.
+     */
+    String adapt(String originSource, int start, int end, int targetStart) {
+        Map<String, String> parameters = parameterRenames(origin.parameterNames(start), target.parameterNames(targetStart));
+        StringBuilder adapted = new StringBuilder();
+        int copied = start;
+        for (int i = 0; i < origin.tokens.size(); i++) {
+            JavaToken token = origin.tokens.get(i);
+            String replacement = token.start() >= start && token.end() <= end ? replacement(i, parameters) : null;
+            if (replacement != null) {
+                adapted.append(originSource, copied, token.start()).append(replacement);
+                copied = token.end();
+            }
+        }
+        return adapted.append(originSource, copied, end).toString();
+    }
+
+    /** The text to write instead of the token at {@code i} of the origin, or {@code null} to keep it. */
+    private String replacement(int i, Map<String, String> parameters) {
+        if (!origin.mayNameAType(i)) {
+            return null;
+        }
+        String name = origin.tokens.get(i).image();
+        return parameters.containsKey(name) ? parameters.get(name) : qualifiedNameIfNeeded(name);
+    }
+
+    private static Map<String, String> parameterRenames(List<String> from, List<String> to) {
+        Map<String, String> renames = new HashMap<>();
+        if (from.size() == to.size()) {
+            for (int i = 0; i < from.size(); i++) {
+                renames.put(from.get(i), to.get(i));
+            }
+        }
+        return renames;
+    }
+
+    /** The name to write instead of {@code simpleName}, or {@code null} to keep it, after noting the import it may need. */
+    private String qualifiedNameIfNeeded(String simpleName) {
+        String imported = origin.imports.get(simpleName);
+        return imported == null ? qualifiedImplicitName(simpleName) : qualifiedImportedName(simpleName, imported);
+    }
+
+    private String qualifiedImportedName(String simpleName, String imported) {
+        String targetImport = target.imports.get(simpleName);
+        if (imported.equals(targetImport)) {
+            return null;
+        }
+        if (targetImport != null || target.declared.contains(simpleName)) {
+            return imported;
+        }
+        String packageName = imported.substring(0, imported.lastIndexOf('.'));
+        if ("java.lang".equals(packageName) || packageName.equals(target.packageName)) {
+            return null;
+        }
+        // the target already uses this name for a type of its package or of java.lang
+        if (target.used.contains(simpleName)) {
+            return imported;
+        }
+        added.add(imported);
+        return null;
+    }
+
+    private String qualifiedImplicitName(String simpleName) {
+        // without an import, the name is the one of a type of java.lang or of the package, unless the origin declares it
+        String targetImport = target.imports.get(simpleName);
+        if (targetImport == null || origin.declared.contains(simpleName) || !Character.isUpperCase(simpleName.charAt(0))) {
+            return null;
+        }
+        String qualifiedName;
+        if (isInJavaLang(simpleName)) {
+            qualifiedName = "java.lang." + simpleName;
+        } else if (!origin.packageName.isEmpty()) {
+            qualifiedName = origin.packageName + '.' + simpleName;
+        } else {
+            return null;
+        }
+        return qualifiedName.equals(targetImport) ? null : qualifiedName;
+    }
+
+    private static boolean isInJavaLang(String simpleName) {
+        try {
+            Class.forName("java.lang." + simpleName, false, null);
+            return true;
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Adds to {@code patched} the imports noted by {@link #adapt}. They share a line with the last import (or with the package
+     * declaration), so that no line moves. {@code patched} must be identical to the target source up to that point.
+     */
+    String addImports(String patched) {
+        if (added.isEmpty()) {
+            return patched;
+        }
+        StringBuilder imports = new StringBuilder();
+        for (String qualifiedName : added) {
+            imports.append(target.headerEnd == 0 ? "" : " ").append("import ").append(qualifiedName).append(';')
+                    .append(target.headerEnd == 0 ? " " : "");
+        }
+        return new StringBuilder(patched).insert(target.headerEnd, imports).toString();
+    }
+
+    /** What the simple names of a source file refer to. */
+    private static final class Names {
+
+        private final List<JavaToken> tokens;
+        private final Map<String, String> imports = new LinkedHashMap<>();
+        private final Set<String> declared = new HashSet<>();
+        private final Set<String> used = new HashSet<>();
+        private String packageName = "";
+        /** Offset just after the last import, or after the package declaration, or 0. */
+        private int headerEnd;
+
+        private Names(List<JavaToken> tokens) {
+            this.tokens = tokens;
+            int i = 0;
+            while (i < tokens.size()) {
+                JavaToken token = tokens.get(i);
+                if (token.is("package") || token.is("import")) {
+                    i = readHeader(i);
+                } else if (isDeclaration(i)) {
+                    declared.add(tokens.get(i + 1).image());
+                } else if (mayNameAType(i)) {
+                    used.add(token.image());
+                }
+                i++;
+            }
+        }
+
+        /** The names of the parameters of the method whose body starts at {@code bodyStart}. */
+        private List<String> parameterNames(int bodyStart) {
+            List<String> names = new ArrayList<>();
+            int depth = 0;
+            for (int i = closingParenthesisBefore(bodyStart), end = i; i >= 0; i--) {
+                JavaToken token = tokens.get(i);
+                if (token.is(")") || token.image().startsWith(">")) {
+                    depth += token.image().length();
+                } else if (token.is("(") || token.is("<")) {
+                    depth--;
+                }
+                // a name is followed by the closing parenthesis, or by a comma between two parameters
+                boolean isLast = i + 1 == end || depth == 1 && is(i + 1, ",");
+                if (isLast && token.isIdentifierOrKeyword()) {
+                    names.add(0, token.image());
+                }
+                if (depth == 0) {
+                    break;
+                }
+            }
+            return names;
+        }
+
+        /** The index of the token which ends the parameter list, before any throws clause, or -1 if there is no list. */
+        private int closingParenthesisBefore(int bodyStart) {
+            int i = 0;
+            while (i < tokens.size() && tokens.get(i).start() < bodyStart) {
+                i++;
+            }
+            for (i--; i >= 0 && !is(i, "{") && !is(i, "}") && !is(i, ";"); i--) {
+                if (is(i, ")")) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        private int readHeader(int keyword) {
+            StringBuilder name = new StringBuilder();
+            boolean isStatic = false;
+            int i = keyword + 1;
+            for (; i < tokens.size() && !tokens.get(i).is(";"); i++) {
+                if (tokens.get(i).is("static")) {
+                    isStatic = true;
+                } else {
+                    name.append(tokens.get(i).image());
+                }
+            }
+            if (i < tokens.size()) {
+                headerEnd = tokens.get(i).end();
+            }
+            if (tokens.get(keyword).is("package")) {
+                packageName = name.toString();
+            } else if (!isStatic && name.indexOf("*") < 0) {
+                imports.put(name.substring(name.lastIndexOf(".") + 1), name.toString());
+            }
+            return i;
+        }
+
+        private boolean isDeclaration(int i) {
+            JavaToken token = tokens.get(i);
+            return (token.is("class") || token.is("interface") || token.is("enum") || token.is("record"))
+                    && !is(i - 1, ".") && i + 1 < tokens.size() && tokens.get(i + 1).isIdentifierOrKeyword();
+        }
+
+        /** Whether the token at {@code i} is a name which is not a member of something, nor the name of a method. */
+        private boolean mayNameAType(int i) {
+            if (!tokens.get(i).isIdentifierOrKeyword() || is(i - 1, ".") || is(i - 1, "::")) {
+                return false;
+            }
+            return !is(i + 1, "(") || is(i - 1, "new") || is(i - 1, "@");
+        }
+
+        private boolean is(int i, String text) {
+            return i >= 0 && i < tokens.size() && tokens.get(i).is(text);
+        }
+    }
+}

@@ -1,0 +1,132 @@
+/*   1:   0 */ package org.jd.core.test;
+/*   2:   0 */ 
+/*   3:   0 */ public class TernaryOperator {
+/*   4:   8 */   protected String str = "str";
+/*   5:   0 */   
+/*   6:   0 */   public void ternaryOperator(String s) {
+/*   7:  11 */     System.out.println("start");
+/*   8:  13 */     this.str = (s == null) ? "1" : "2";
+/*   9:  18 */     System.out.println("end");
+/*  10:   0 */   }
+/*  11:   0 */   
+/*  12:   0 */   public void ternaryOperatorsInTernaryOperator(String s) {
+/*  13:  22 */     System.out.println("start");
+/*  14:  24 */     s = (s == null) ? ((s == null) ? "1" : "2") : ((s == null) ? "3" : "4");
+/*  15:  26 */     System.out.println("end");
+/*  16:   0 */   }
+/*  17:   0 */   
+/*  18:   0 */   public boolean ternaryOperatorsInReturn(String s) {
+/*  19:  30 */     System.out.println("start");
+/*  20:  32 */     long time = System.currentTimeMillis();
+/*  21:  34 */     return (s == s && time >= time);
+/*  22:   0 */   }
+/*  23:   0 */   
+/*  24:   0 */   public void ternaryOperatorInIf1(String s1, String s2) {
+/*  25:  38 */     System.out.println("start");
+/*  26:  40 */     if ((s1 == null) ? ((s2 == null)) : s1.equals(s2))
+/*  27:  41 */       System.out.println("a"); 
+/*  28:  43 */     System.out.println("end");
+/*  29:   0 */   }
+/*  30:   0 */   
+/*  31:   0 */   public void ternaryOperatorInIfElse0(String s1, String s2) {
+/*  32:  47 */     System.out.println("start");
+/*  33:  49 */     if (s1 != null && s1.length() > 0) {
+/*  34:  50 */       System.out.println("a");
+/*  35:   0 */     } else {
+/*  36:  52 */       System.out.println("b");
+/*  37:   0 */     } 
+/*  38:  54 */     System.out.println("end");
+/*  39:   0 */   }
+/*  40:   0 */   
+/*  41:   0 */   public void ternaryOperatorInIfElse1(String s1, String s2) {
+/*  42:  58 */     System.out.println("start");
+/*  43:  60 */     if ((s1 == null) ? ((s2 == null)) : s1.equals(s2)) {
+/*  44:  61 */       System.out.println("a");
+/*  45:   0 */     } else {
+/*  46:  63 */       System.out.println("b");
+/*  47:   0 */     } 
+/*  48:  65 */     System.out.println("end");
+/*  49:   0 */   }
+/*  50:   0 */   
+/*  51:   0 */   public void ternaryOperatorInIfElse2(String s1, String s2) {
+/*  52:  69 */     System.out.println("start");
+/*  53:  71 */     if ((s1 == null) ? false : ((s1.length() > 0))) {
+/*  54:  72 */       System.out.println("a");
+/*  55:   0 */     } else {
+/*  56:  74 */       System.out.println("b");
+/*  57:   0 */     } 
+/*  58:  76 */     System.out.println("end");
+/*  59:   0 */   }
+/*  60:   0 */   
+/*  61:   0 */   public void ternaryOperatorInIfElse3(String s1, String s2) {
+/*  62:  80 */     System.out.println("start");
+/*  63:  82 */     if ((s1 != null) ? ((s1.length() > 0)) : false) {
+/*  64:  83 */       System.out.println("a");
+/*  65:   0 */     } else {
+/*  66:  85 */       System.out.println("b");
+/*  67:   0 */     } 
+/*  68:  87 */     System.out.println("end");
+/*  69:   0 */   }
+/*  70:   0 */   
+/*  71:   0 */   public void ternaryOperatorInIfElse4(String s1, String s2) {
+/*  72:  91 */     System.out.println("start");
+/*  73:  93 */     if ((s1 == null) ? s1.equals(s2) : ((s2 == null))) {
+/*  74:  94 */       System.out.println("a");
+/*  75:   0 */     } else {
+/*  76:  96 */       System.out.println("b");
+/*  77:   0 */     } 
+/*  78:  98 */     System.out.println("end");
+/*  79:   0 */   }
+/*  80:   0 */   
+/*  81:   0 */   public void ternaryOperatorInIfElse5(String s1, String s2) {
+/*  82: 102 */     System.out.println("start");
+/*  83: 104 */     if ((s1 == null) ? ((s2 == null)) : ((s1 + s2 == null))) {
+/*  84: 105 */       System.out.println("a");
+/*  85:   0 */     } else {
+/*  86: 107 */       System.out.println("b");
+/*  87:   0 */     } 
+/*  88: 109 */     System.out.println("end");
+/*  89:   0 */   }
+/*  90:   0 */   
+/*  91:   0 */   public void ternaryOperatorInIfElse6(String s1, String s2) {
+/*  92: 113 */     System.out.println("start");
+/*  93: 115 */     if ((s1 == null) ? ((s2 == null) ? ((s1 != null)) : ((s2 != null))) : ((s1 + s2 == null) ? ((s1 != null)) : ((s2 != null)))) {
+/*  94: 116 */       System.out.println("a");
+/*  95:   0 */     } else {
+/*  96: 118 */       System.out.println("b");
+/*  97:   0 */     } 
+/*  98: 120 */     System.out.println("end");
+/*  99:   0 */   }
+/* 100:   0 */   
+/* 101:   0 */   public void ternaryOperatorInIfElseFalse(String s1, String s2) {
+/* 102: 124 */     System.out.println("start");
+/* 103: 126 */     if ((s1 == null) ? false : false) {
+/* 104: 127 */       System.out.println("a");
+/* 105:   0 */     } else {
+/* 106: 129 */       System.out.println("b");
+/* 107:   0 */     } 
+/* 108: 131 */     System.out.println("end");
+/* 109:   0 */   }
+/* 110:   0 */   
+/* 111:   0 */   public void ternaryOperatorInIfElseANDCondition(String s1, String s2) {
+/* 112: 135 */     assert false : "Decompilation failed at line #135 -> offsets [0]";
+/* 113: 137 */     assert false : "Decompilation failed at line #137 -> offsets [8]";
+/* 114: 138 */     assert false : "Decompilation failed at line #138 -> offsets [42]";
+/* 115: 140 */     assert false : "Decompilation failed at line #140 -> offsets [53]";
+/* 116: 142 */     assert false : "Decompilation failed at line #142 -> offsets [61]";
+/* 117: 143 */     assert false : "Decompilation failed at line #143 -> offsets [69]";
+/* 118:   0 */   }
+/* 119:   0 */   
+/* 120:   0 */   public void ternaryOperatorInIfElseORCondition(String s1, String s2) {
+/* 121: 146 */     assert false : "Decompilation failed at line #146 -> offsets [0]";
+/* 122: 148 */     assert false : "Decompilation failed at line #148 -> offsets [8]";
+/* 123: 149 */     assert false : "Decompilation failed at line #149 -> offsets [42]";
+/* 124: 151 */     assert false : "Decompilation failed at line #151 -> offsets [53]";
+/* 125: 153 */     assert false : "Decompilation failed at line #153 -> offsets [61]";
+/* 126: 154 */     assert false : "Decompilation failed at line #154 -> offsets [69]";
+/* 127:   0 */   }
+/* 128:   0 */   
+/* 129:   0 */   public String castTernaryOperator() {
+/* 130: 157 */     return Short.toString((this == null) ? 1 : 2);
+/* 131:   0 */   }
+/* 132:   0 */ }
