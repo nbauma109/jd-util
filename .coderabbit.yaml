@@ -18,6 +18,11 @@ reviews:
         Avoid excessive nitpicking, stylistic preferences, speculative edge cases,
         duplicate findings, and unrelated refactoring. Do not flag minor issues unless
         their cumulative effect is material. Never suppress genuine high-impact defects.
+    - path: "**/{NewExpression,ExpressionVisitor}.java"
+      instructions: |
+        Overload selection for NewExpression is the caller's contract: varArgs is true only when
+        the caller has checked that expanding the array still selects the same constructor. The
+        printer does not resolve overloads by design, so do not report that as a defect or a risk.
   auto_review:
     # Automatic Review | Review PRs automatically.
     # Default: true
