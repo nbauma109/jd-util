@@ -462,13 +462,15 @@ public class MethodPatcherTest {
     }
 
     @Test
-    public void aParameterWhichBearsTheNameOfATypeIsNotQualified() throws ParseException {
-        String body = "Date copy = new Date(Date.getTime());\n        return Date;";
-        String result = patch(file("import java.sql.Date;\n", failed("Object broken(Object Date)")),
-                file("import java.util.Date;\n", working("Object broken(Object Date)", body)));
+    public void aParameterWhichBearsTheNameOfAnImportedType() throws ParseException {
+        String body = "Object copy = (Date) Date;\n        return Date;";
+        String code = file("import java.sql.Date;\n", failed("Object broken(Object Date)"));
 
-        String expected = body.replace("Date copy = new Date(", "java.util.Date copy = new java.util.Date(");
-        assertEquals("{\n        " + expected + "\n    }", patchedBody(result));
+        // the cast and the parameter cannot both be written with the same name
+        assertEquals(code, patch(code, file("import java.util.Date;\n", working("Object broken(Object Date)", body))));
+        // nothing is to be qualified when both sources import the same type
+        String result = patch(code, file("import java.sql.Date;\n", working("Object broken(Object Date)", body)));
+        assertEquals("{\n        " + body + "\n    }", patchedBody(result));
     }
 
     @Test

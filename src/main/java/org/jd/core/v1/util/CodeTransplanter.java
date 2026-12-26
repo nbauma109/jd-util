@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -37,24 +38,24 @@ final class CodeTransplanter {
      * Whether {@link #adapt} can move the body found at {@code start} in the origin source to the method whose body starts at
      * {@code targetStart} in the target source: both must give their parameters the same names, in the same order. A compact
      * constructor lists none, unlike the explicit form of the same constructor, and the body of one is not valid in the other.
+     * A parameter which bears the name of a type must not be qualified with it, so both sources must import that name alike.
      */
     boolean canAdapt(int start, int targetStart) {
-        return origin.parameterNames(start).equals(target.parameterNames(targetStart));
+        List<String> names = origin.parameterNames(start);
+        return names.equals(target.parameterNames(targetStart))
+                && names.stream().allMatch(name -> Objects.equals(origin.imports.get(name), target.imports.get(name)));
     }
 
     /**
      * The body found between {@code start} and {@code end} in the origin source, ready to replace one of the target source.
      */
     String adapt(String originSource, int start, int end) {
-        Set<String> parameters = new HashSet<>(origin.parameterNames(start));
         StringBuilder adapted = new StringBuilder();
         int copied = start;
         for (int i = 0; i < origin.tokens.size(); i++) {
             JavaToken token = origin.tokens.get(i);
             boolean isInBody = token.start() >= start && token.end() <= end;
-            boolean isType = isInBody && origin.mayNameAType(i)
-                    && (!parameters.contains(token.image()) || origin.isUsedAsAType(i));
-            String replacement = isType ? qualifiedNameIfNeeded(token.image()) : null;
+            String replacement = isInBody && origin.mayNameAType(i) ? qualifiedNameIfNeeded(token.image()) : null;
             if (replacement != null) {
                 adapted.append(originSource, copied, token.start()).append(replacement);
                 copied = token.end();
@@ -205,11 +206,6 @@ final class CodeTransplanter {
                 }
             }
             return -1;
-        }
-
-        /** Whether the name at {@code i}, which a variable also bears, is instantiated or declares a variable. */
-        private boolean isUsedAsAType(int i) {
-            return is(i - 1, "new") || tokens.get(i + 1).isIdentifierOrKeyword();
         }
 
         private int readHeader(int keyword) {
