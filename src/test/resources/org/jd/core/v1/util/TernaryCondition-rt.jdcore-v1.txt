@@ -1,0 +1,48 @@
+/*    */ package demo;
+/*    */ 
+/*    */ 
+/*    */ 
+/*    */ 
+/*    */ 
+/*    */ 
+/*    */ 
+/*    */ public class TernaryCondition
+/*    */ {
+/*    */   public int test(String paramString1, String paramString2, int[] paramArrayOfInt) {
+/*    */     // Byte code:
+/*    */     //   0: new java/util/BitSet
+/*    */     //   3: dup
+/*    */     //   4: invokespecial <init> : ()V
+/*    */     //   7: astore #4
+/*    */     //   9: aload_1
+/*    */     //   10: invokevirtual isEmpty : ()Z
+/*    */     //   13: ifeq -> 32
+/*    */     //   16: aload_1
+/*    */     //   17: aload_2
+/*    */     //   18: if_acmpne -> 32
+/*    */     //   21: aload_1
+/*    */     //   22: aload_2
+/*    */     //   23: invokevirtual equals : (Ljava/lang/Object;)Z
+/*    */     //   26: ifeq -> 36
+/*    */     //   29: goto -> 40
+/*    */     //   32: aload_2
+/*    */     //   33: ifnull -> 40
+/*    */     //   36: aload_1
+/*    */     //   37: ifnonnull -> 47
+/*    */     //   40: aload #4
+/*    */     //   42: aload_3
+/*    */     //   43: arraylength
+/*    */     //   44: invokevirtual set : (I)V
+/*    */     //   47: aload #4
+/*    */     //   49: invokevirtual length : ()I
+/*    */     //   52: ireturn
+/*    */     // Line number table:
+/*    */     //   Java source line number -> byte code offset
+/*    */     //   #7	-> 0
+/*    */     //   #8	-> 9
+/*    */     //   #9	-> 40
+/*    */     //   #11	-> 47
+/*    */   }
+/*    */   
+/* 15 */   public int twice(int paramInt) { return paramInt * 2; }
+/*    */ }

@@ -1,0 +1,27 @@
+package demo;
+
+import java.util.function.Predicate;
+
+public class MethodRefArgument
+{
+  static void apply(Object paramObject, Class<?> paramClass, Predicate<Object> paramPredicate) {}
+  
+  /* Error */
+  void inject(Object paramObject)
+  {
+    // Byte code:
+    //   0: aload_1
+    //   1: aload_1
+    //   2: invokevirtual 7	java/lang/Object:getClass	()Ljava/lang/Class;
+    //   5: invokedynamic 0 11 0 0
+    //   10: invokestatic 15	demo/MethodRefArgument:apply	(Ljava/lang/Object;Ljava/lang/Class;Ljava/util/function/Predicate;)V
+    //   13: return
+    // Line number table:
+    //   Java source line #11	-> byte code offset #0
+    //   Java source line #12	-> byte code offset #13
+    // Local variable table:
+    //   start	length	slot	name	signature
+    //   0	14	0	this	MethodRefArgument
+    //   0	14	1	paramObject	Object
+  }
+}
