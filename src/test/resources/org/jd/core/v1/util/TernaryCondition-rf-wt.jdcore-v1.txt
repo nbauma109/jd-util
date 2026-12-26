@@ -1,0 +1,10 @@
+/*    */ package demo;
+/*    */ 
+/*    */ public class TernaryCondition {
+/*    */   public int test(String paramString1, String paramString2, int[] paramArrayOfint) {
+/*  7 */     assert false : "Decompilation failed at line #7 -> offsets [0]";
+/*  8 */     assert false : "Decompilation failed at line #8 -> offsets [9]";
+/*  9 */     assert false : "Decompilation failed at line #9 -> offsets [40]";
+/* 11 */     assert false : "Decompilation failed at line #11 -> offsets [47]";
+/*    */   }
+/*    */ }

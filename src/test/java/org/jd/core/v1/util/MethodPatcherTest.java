@@ -128,18 +128,35 @@ public class MethodPatcherTest {
     }
 
     /**
-     * The outputs for {@code TernaryOperator} of the JD-Core test corpus, compiled by JDK 1.3.1: the one of JD-Core at commit
-     * c2f5490e, the first to write failed methods as {@code assert false} statements, which gives up on two methods, and the
-     * one of JD-Core V0 at commit 490df4d6, each written by its line number printer. They are inputs only: how well each
-     * decompiler did is not what is tested.
+     * The outputs for this class, compiled by {@code javac} 25:
+     *
+     * <pre>{@code
+     * package demo;
+     *
+     * import java.util.BitSet;
+     *
+     * public class TernaryCondition {
+     *     public int test(String a, String b, int[] data) {
+     *         BitSet bits = new BitSet();
+     *         if (((a.isEmpty() && a == b) ? a.equals(b) : b == null) || a == null) {
+     *             bits.set(data.length);
+     *         }
+     *         return bits.length();
+     *     }
+     * }
+     * }</pre>
+     *
+     * <p>They are the ones of JD-Core at commit c2f5490e, the first to write failed methods as {@code assert false}
+     * statements, which gives up on {@code test}, and of JD-Core V0 at commit 490df4d6, each written by its line number
+     * printer. The patched sources need an import and the name that V1 gives to the array parameter; they compile.</p>
      *
      * @param options {@code rt-wf} for realigned line numbers ({@code r}) which are not written ({@code w}), and so on
      */
     private static String patchRealOutputs(String options) throws IOException, ParseException {
-        String result = MethodPatcher.patchCode(resource("TernaryOperator-" + options + ".jdcore-v1.txt"),
-                resource("TernaryOperator-" + options + ".jdcore-v0.txt"), options.startsWith("rt"));
+        String result = MethodPatcher.patchCode(resource("TernaryCondition-" + options + ".jdcore-v1.txt"),
+                resource("TernaryCondition-" + options + ".jdcore-v0.txt"), options.startsWith("rt"));
 
-        assertEquals(options, resource("TernaryOperator-" + options + ".patched.txt"), result);
+        assertEquals(options, resource("TernaryCondition-" + options + ".patched.txt"), result);
         return result;
     }
 
@@ -168,21 +185,21 @@ public class MethodPatcherTest {
     public void realOutputsKeepAMarginOnEveryLine() throws IOException, ParseException {
         String result = patchRealOutputs("rf-wt");
 
-        assertTrue(result, Arrays.stream(result.split("\n")).allMatch(line -> line.matches("/\\*[ \\d]{5}\\*/.*")));
+        assertTrue(result, Arrays.stream(result.split("\n")).allMatch(line -> line.matches("/\\*[ \\d]{4}\\*/.*")));
     }
 
     @Test
     public void realRealignedOutputsDoNotMoveAnyLine() throws IOException, ParseException {
         String result = patchRealOutputs("rt-wf");
 
-        assertEquals(resource("TernaryOperator-rt-wf.jdcore-v1.txt").lines().count(), result.lines().count());
+        assertEquals(resource("TernaryCondition-rt-wf.jdcore-v1.txt").lines().count(), result.lines().count());
     }
 
     @Test
     public void realRealignedOutputsKeepEveryNumberedLineAtItsNumber() throws IOException, ParseException {
         String result = patchRealOutputs("rt-wt");
 
-        assertRealigned(resource("TernaryOperator-rt-wt.jdcore-v0.txt").split("/\\* *\\d+ \\*/", -1).length - 1, result);
+        assertRealigned(resource("TernaryCondition-rt-wt.jdcore-v0.txt").split("/\\* *\\d+ \\*/", -1).length - 1, result);
     }
 
     @Test
