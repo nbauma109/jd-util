@@ -1,15 +1,17 @@
 /*    */ package demo; import java.util.BitSet;
 /*    */ 
 /*    */ public class TernaryCondition {
-/*    */   public int test(String paramString1, String paramString2, int[] paramArrayOfint) /* Patched from JD-Core V0 */{
+/*    */   public int test(String paramString1, String paramString2, int[] paramArrayOfInt) /* Patched from JD-Core V0 */{
 /*  7 */     BitSet localBitSet = new BitSet();
 /*  8 */     if (paramString1.isEmpty() && paramString1 == paramString2 ? !paramString1.equals(paramString2) : paramString2 != null)
 /*    */     {
 /*  8 */       if (paramString1 != null) {}
 /*    */     }
 /*    */     else {
-/*  9 */       localBitSet.set(paramArrayOfint.length);
+/*  9 */       localBitSet.set(paramArrayOfInt.length);
 /*    */     }
 /* 11 */     return localBitSet.length();
 /*    */   }
+/*    */   
+/* 15 */   public int twice(int paramInt) { return paramInt * 2; }
 /*    */ }

@@ -1,0 +1,13 @@
+/*    */ package demo;
+/*    */ 
+/*    */ import java.util.Objects;
+/*    */ import java.util.function.Predicate;
+/*    */ 
+/*    */ public class MethodRefArgument
+/*    */ {
+/*    */   static void apply(Object paramObject, Class<?> paramClass, Predicate<Object> paramPredicate) {}
+/*    */   
+/*    */   void inject(Object paramObject) {
+/* 11 */     apply(paramObject, paramObject.getClass(), Objects::nonNull);
+/*    */   }
+/*    */ }

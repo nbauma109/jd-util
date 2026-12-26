@@ -16,4 +16,9 @@
 /*    */     }
 /* 11 */     return localBitSet.length();
 /*    */   }
+/*    */   
+/*    */   public int twice(int paramInt)
+/*    */   {
+/* 15 */     return paramInt * 2;
+/*    */   }
 /*    */ }
