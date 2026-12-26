@@ -6,8 +6,8 @@
 /*    */ {
 /*    */   static void apply(Object paramObject, Class<?> paramClass, Predicate<Object> paramPredicate) {}
 /*    */   
-/*    */   void inject(Object arg1)
+/*    */   void inject(Object paramObject)
 /*    */   /* Patched from JD-Core V1 */{
-/* 11 */     apply(arg1, arg1.getClass(), Objects::nonNull);
+/* 11 */     apply(paramObject, paramObject.getClass(), Objects::nonNull);
 /*    */   }
 /*    */ }

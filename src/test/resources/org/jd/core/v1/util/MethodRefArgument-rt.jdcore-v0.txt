@@ -7,7 +7,7 @@ public class MethodRefArgument
   static void apply(Object paramObject, Class<?> paramClass, Predicate<Object> paramPredicate) {}
   
   /* Error */
-  void inject(Object arg1)
+  void inject(Object paramObject)
   {
     // Byte code:
     //   0: aload_1
@@ -19,5 +19,9 @@ public class MethodRefArgument
     // Line number table:
     //   Java source line #11	-> byte code offset #0
     //   Java source line #12	-> byte code offset #13
+    // Local variable table:
+    //   start	length	slot	name	signature
+    //   0	14	0	this	MethodRefArgument
+    //   0	14	1	paramObject	Object
   }
 }

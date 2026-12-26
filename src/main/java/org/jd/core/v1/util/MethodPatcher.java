@@ -62,13 +62,13 @@ public final class MethodPatcher {
 
     /**
      * Replaces, in {@code sourceCode}, the body of each method which failed to decompile by the body of the same method in
-     * {@code fallbackSourceCode}, unless that one failed too, is written with another number of parameters, or has names which
-     * renaming its parameters would confuse. Nothing is decompiled here: the caller provides both sources.
+     * {@code fallbackSourceCode}, unless that one failed too or gives its parameters other names. Nothing is decompiled here:
+     * the caller provides both sources.
      *
      * <p>A failed method is recognized by {@link #BYTE_CODE} or {@link #DECOMPILATION_FAILED_AT_LINE} in its body, and its
-     * counterpart by the names of its class and method and the erased simple names of its parameter types. In the moved body,
-     * parameters are renamed to the ones of {@code sourceCode}, the imports of the fallback which it needs are added to
-     * {@code sourceCode}, and a type name which means something else there is written fully qualified.</p>
+     * counterpart by the names of its class and method and the erased simple names of its parameter types. The imports of the
+     * fallback which the moved body needs are added to {@code sourceCode}, and a type name which means something else there is
+     * written fully qualified.</p>
      *
      * <p>Prerequisites, which are not checked:</p>
      * <ul>
@@ -118,10 +118,10 @@ public final class MethodPatcher {
             if (counterpart != null && range.bodyStart() >= copied
                     && hasFailed(sourceCode.substring(range.bodyStart(), range.bodyEnd()))
                     && !hasFailed(fallbackSourceCode.substring(counterpart.bodyStart(), counterpart.bodyEnd()))
-                    && transplanter.canAdapt(counterpart.bodyStart(), counterpart.bodyEnd(), range.bodyStart())) {
+                    && transplanter.canAdapt(counterpart.bodyStart(), range.bodyStart())) {
                 appendUntilBody(patched, sourceCode, copied, range.bodyStart());
                 patched.append(fallback.comment()).append(transplanter.adapt(fallbackSourceCode, counterpart.bodyStart(),
-                        counterpart.bodyEnd(), range.bodyStart()));
+                        counterpart.bodyEnd()));
                 copied = range.bodyEnd();
             }
         }

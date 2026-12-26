@@ -164,7 +164,8 @@ public class MethodPatcherTest {
      * }
      * }</pre>
      *
-     * <p>JD-Core V0 0.8.31 writes the bytecode of {@code inject}; JD-Core 1.3.7 decompiles it.</p>
+     * <p>JD-Core V0 0.8.31, naming the parameters of a failed method as in any other, writes the bytecode of {@code inject};
+     * JD-Core 1.3.7 decompiles it.</p>
      */
     @Test
     public void jdCoreV1FillsInForJdCoreV0() throws IOException, ParseException {
@@ -349,7 +350,7 @@ public class MethodPatcherTest {
     }
 
     @Test
-    public void aCompactConstructorHasNoParametersToRename() throws ParseException {
+    public void aCompactConstructorIsReplacedByAnother() throws ParseException {
         String code = "record Range(int from) {\n Range {\n " + STUB + "\n }\n}\n";
         String fallback = "record Range(int from) {\n Range {\n check(from);\n }\n}\n";
 
@@ -358,13 +359,20 @@ public class MethodPatcherTest {
     }
 
     @Test
-    public void parametersTakeTheNamesOfTheSource() throws ParseException {
-        String code = file("", "void a(java.util.Map<String, int[]> second, int first) throws Exception { " + STUB + " }\n");
-        String fallback = file("import java.util.Map;\n",
-                "void a(Map<String, int[]> first, int second) throws Exception { first.put(\"first\", new int[] { second + this.second }); }\n");
+    public void parametersAreMatchedHoweverTheirTypesAreWritten() throws ParseException {
+        String code = source(failed("void a(java.util.Map<String, int[]> map, int[] sizes, int first[][]) throws Exception"));
+        String fallback = source(working("void a(Map<String, int[]> map, int sizes[], int[][] first) throws Exception", "run();"));
 
-        assertEquals("{ second.put(\"first\", new int[] { first + this.second }); }",
-                patchedBody(patch(code, fallback)));
+        assertEquals("{\n        run();\n    }", patchedBody(patch(code, fallback)));
+    }
+
+    @Test
+    public void aMethodWhoseParametersHaveOtherNamesIsNotReplaced() throws ParseException {
+        String code = source(failed("void a(int first, int second)"));
+
+        for (String signature : List.of("void a(int first, int other)", "void a(int second, int first)")) {
+            assertEquals(signature, code, patch(code, source(working(signature, "run();"))));
+        }
     }
 
     /** Sources as they come, so that the whole of a result can be given. */
@@ -451,78 +459,5 @@ public class MethodPatcherTest {
         String fallback = "record Range(int low) {\nRange(int value) {\ncheck(value);\n}\n}\n";
 
         assertEquals(code, patch(code, fallback));
-    }
-
-    @Test
-    public void parametersFollowedByArrayDimensionsAreRenamed() throws ParseException {
-        String code = source(failed("void broken(int first[][], int second[])"));
-        String fallback = source(working("void broken(int a[][], int[] b)", "use(a, b);"));
-
-        assertEquals("{\n        use(first, second);\n    }", patchedBody(patch(code, fallback)));
-    }
-
-    @Test
-    public void aParameterCapturedByANestedClassIsRenamed() throws ParseException {
-        String body = String.join("\n        ", "Object o = new Base<int[]>(value) {", "    int get() {", "        return value;",
-                "    }", "};", "int[] sizes = new int[value];");
-        String result = patch(source(failed("void broken(int arg)")), source(working("void broken(int value)", body)));
-
-        assertEquals("{\n        " + body.replace("value", "arg") + "\n    }", patchedBody(result));
-    }
-
-    @Test
-    public void aNestedClassWhichDeclaresAParameterNameAgainIsNotRenamed() throws ParseException {
-        String code = source(failed("void broken(int arg)"));
-        List<String> bodies = List.of(
-                "class Inner { int value; int get() { return this.value; } }",
-                "Object o = new Object() { List<String> value = null; };",
-                "Object o = new Object() { void set(int[] value) {} };",
-                "record Inner(int value) {}",
-                "Object o = new Map<String, List<int[]>>() { int value; };",
-                "Object o = new Object() { void set(String... value) {} };");
-
-        for (String body : bodies) {
-            assertEquals(body, code, patch(code, source(working("void broken(int value)", body))));
-        }
-    }
-
-    @Test
-    public void aNameWhichTheBodyAlreadyUsesIsNotGivenToAParameter() throws ParseException {
-        String code = source(failed("void broken(int arg)"));
-        String fallback = source(working("void broken(int value)", "int arg = value;"));
-
-        assertEquals(code, patch(code, fallback));
-    }
-
-    @Test
-    public void parametersMaySwapTheirNames() throws ParseException {
-        String code = source(failed("void broken(int b, int a)"));
-        String fallback = source(working("void broken(int a, int b)", "use(a, b);"));
-
-        assertEquals("{\n        use(b, a);\n    }", patchedBody(patch(code, fallback)));
-    }
-
-    @Test
-    public void whatOnlyLooksLikeADeclarationDoesNotPreventRenaming() throws ParseException {
-        String body = String.join("\n        ", "int[] sizes = new int[] { value };", "Object o = this.arg;", "use(new Box(value));",
-                "Object p = new Object() {", "    int get() {", "        use((int) value, this.value, 1 > value + 1);", "        return value;",
-                "    }", "};");
-        String other = working("void other()", "int arg = 0; class Value { int value; }");
-
-        String result = patch(source(failed("void broken(int arg)")), source(working("void broken(int value)", body), other));
-
-        // the field of the anonymous class keeps its name
-        String expected = body.replace("value", "arg").replace("this.arg, 1", "this.value, 1");
-
-        assertEquals("{\n        " + expected + "\n    }", patchedBody(result));
-    }
-
-    @Test
-    public void constructorReferencesAreNotTakenForInstantiations() throws ParseException {
-        for (String reference : List.of("Supplier<Object> s = value.map(Object::new);", "IntFunction<int[]> f = value.map(int[]::new);")) {
-            String result = patch(source(failed("void broken(Value arg)")), source(working("void broken(Value value)", reference)));
-
-            assertEquals("{\n        " + reference.replace("value", "arg") + "\n    }", patchedBody(result));
-        }
     }
 }

@@ -6,8 +6,8 @@ public class MethodRefArgument
 {
   static void apply(Object paramObject, Class<?> paramClass, Predicate<Object> paramPredicate) {}
   
-  void inject(Object arg1)
+  void inject(Object paramObject)
   /* Patched from JD-Core V1 */{
-    apply(arg1, arg1.getClass(), Objects::nonNull);
+    apply(paramObject, paramObject.getClass(), Objects::nonNull);
   }
 }
