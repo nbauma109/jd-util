@@ -7,6 +7,7 @@
 
 package org.jd.core.v1.util;
 
+import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
 import org.jd.core.v1.model.javasyntax.declaration.InterfaceDeclaration;
 import org.jd.core.v1.model.javasyntax.reference.AnnotationReference;
@@ -17,10 +18,15 @@ import org.jd.core.v1.parser.JdJavaSourceParser;
 import org.jd.core.v1.parser.ParseException;
 import org.junit.Test;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collections;
+
+import javax.tools.ToolProvider;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.apache.bcel.Const.ACC_SYNTHETIC;
@@ -601,6 +607,34 @@ public class ParserRealignerTest implements DefaultTest {
         assertTrue(actual, actual.contains("super::<K>log"));
         assertTrue(actual, actual.contains("factory()::<K>log"));
         JdJavaSourceParser.parse(actual);
+    }
+
+    @Test
+    public void testImportsKeptWhenLinesAreShort() throws Exception {
+        String source = """
+            import java.util.ArrayList; import java.util.List; import java.util.concurrent.Callable; \
+            public class Single { static final List<String> NAMES; static final Callable<String> TASK; \
+            static { /* 5 */ NAMES = new ArrayList<String>(); TASK = null; } }""";
+
+        String actual = new ParserRealigner().realign(source);
+
+        assertTrue(actual, actual.contains("import java.util.ArrayList;"));
+        assertTrue(actual, actual.contains("import java.util.List;"));
+        assertTrue(actual, actual.contains("import java.util.concurrent.Callable;"));
+        assertCompiles("Single", actual);
+    }
+
+    private void assertCompiles(String className, String source) throws IOException {
+        Path directory = Files.createTempDirectory("realigned");
+        try {
+            Path file = Files.writeString(directory.resolve(className + ".java"), source);
+            ByteArrayOutputStream errors = new ByteArrayOutputStream();
+            int status = ToolProvider.getSystemJavaCompiler().run(null, null, errors,
+                    "-proc:none", "-d", directory.toString(), file.toString());
+            assertEquals(errors.toString(UTF_8) + source, 0, status);
+        } finally {
+            FileUtils.deleteDirectory(directory.toFile());
+        }
     }
 
     private void testParseRealign(String inputName, String outputName)
