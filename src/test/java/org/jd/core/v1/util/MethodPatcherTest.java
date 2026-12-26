@@ -504,7 +504,7 @@ public class MethodPatcherTest {
 
     @Test
     public void whatOnlyLooksLikeADeclarationDoesNotPreventRenaming() throws ParseException {
-        String body = String.join("\n        ", "int[] sizes = new int[] { value };", "Object o = this.arg;",
+        String body = String.join("\n        ", "int[] sizes = new int[] { value };", "Object o = this.arg;", "use(new Box(value));",
                 "Object p = new Object() {", "    int get() {", "        use((int) value, this.value, 1 > value + 1);", "        return value;",
                 "    }", "};");
         String other = working("void other()", "int arg = 0; class Value { int value; }");
@@ -515,5 +515,14 @@ public class MethodPatcherTest {
         String expected = body.replace("value", "arg").replace("this.arg, 1", "this.value, 1");
 
         assertEquals("{\n        " + expected + "\n    }", patchedBody(result));
+    }
+
+    @Test
+    public void constructorReferencesAreNotTakenForInstantiations() throws ParseException {
+        for (String reference : List.of("Supplier<Object> s = value.map(Object::new);", "IntFunction<int[]> f = value.map(int[]::new);")) {
+            String result = patch(source(failed("void broken(Value arg)")), source(working("void broken(Value value)", reference)));
+
+            assertEquals("{\n        " + reference.replace("value", "arg") + "\n    }", patchedBody(result));
+        }
     }
 }

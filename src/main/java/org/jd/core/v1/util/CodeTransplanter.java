@@ -279,7 +279,8 @@ final class CodeTransplanter {
                 }
                 return brace;
             }
-            if (!is(i, "new")) {
+            // the new of a constructor reference instantiates nothing
+            if (!is(i, "new") || is(i - 1, "::")) {
                 return -1;
             }
             int next = argumentsOrDimensions(i + 1);
