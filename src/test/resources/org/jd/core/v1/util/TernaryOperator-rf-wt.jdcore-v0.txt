@@ -1,0 +1,179 @@
+/*     */ package org.jd.core.test;
+/*     */ 
+/*     */ public class TernaryOperator
+/*     */ {
+/*   8 */   protected String str = "str";
+/*     */   
+/*     */   public void ternaryOperator(String s)
+/*     */   {
+/*  11 */     System.out.println("start");
+/*     */     
+/*  13 */     this.str = s == null ? "1" : "2";
+/*     */     
+/*  18 */     System.out.println("end");
+/*     */   }
+/*     */   
+/*     */   public void ternaryOperatorsInTernaryOperator(String s)
+/*     */   {
+/*  22 */     System.out.println("start");
+/*     */     
+/*  24 */     s = s == null ? s == null ? "1" : "2" : s == null ? "3" : "4";
+/*     */     
+/*  26 */     System.out.println("end");
+/*     */   }
+/*     */   
+/*     */   public boolean ternaryOperatorsInReturn(String s)
+/*     */   {
+/*  30 */     System.out.println("start");
+/*     */     
+/*  32 */     long time = System.currentTimeMillis();
+/*     */     
+/*  34 */     return s == s && time >= time;
+/*     */   }
+/*     */   
+/*     */   public void ternaryOperatorInIf1(String s1, String s2)
+/*     */   {
+/*  38 */     System.out.println("start");
+/*  40 */     if ((s1 == null ? s2 == null ? true : false : s1.equals(s2))) {
+/*  41 */       System.out.println("a");
+/*     */     }
+/*  43 */     System.out.println("end");
+/*     */   }
+/*     */   
+/*     */   public void ternaryOperatorInIfElse0(String s1, String s2)
+/*     */   {
+/*  47 */     System.out.println("start");
+/*  49 */     if (s1 != null && s1.length() > 0) {
+/*  50 */       System.out.println("a");
+/*     */     } else {
+/*  52 */       System.out.println("b");
+/*     */     }
+/*  54 */     System.out.println("end");
+/*     */   }
+/*     */   
+/*     */   public void ternaryOperatorInIfElse1(String s1, String s2)
+/*     */   {
+/*  58 */     System.out.println("start");
+/*  60 */     if ((s1 == null ? s2 == null ? true : false : s1.equals(s2))) {
+/*  61 */       System.out.println("a");
+/*     */     } else {
+/*  63 */       System.out.println("b");
+/*     */     }
+/*  65 */     System.out.println("end");
+/*     */   }
+/*     */   
+/*     */   public void ternaryOperatorInIfElse2(String s1, String s2)
+/*     */   {
+/*  69 */     System.out.println("start");
+/*  71 */     if ((s1 == null ? 0 : s1.length() > 0 ? 1 : 0) != 0) {
+/*  72 */       System.out.println("a");
+/*     */     } else {
+/*  74 */       System.out.println("b");
+/*     */     }
+/*  76 */     System.out.println("end");
+/*     */   }
+/*     */   
+/*     */   public void ternaryOperatorInIfElse3(String s1, String s2)
+/*     */   {
+/*  80 */     System.out.println("start");
+/*  82 */     if ((s1 != null ? s1.length() > 0 ? 1 : 0 : 0) != 0) {
+/*  83 */       System.out.println("a");
+/*     */     } else {
+/*  85 */       System.out.println("b");
+/*     */     }
+/*  87 */     System.out.println("end");
+/*     */   }
+/*     */   
+/*     */   public void ternaryOperatorInIfElse4(String s1, String s2)
+/*     */   {
+/*  91 */     System.out.println("start");
+/*  93 */     if ((s1 == null ? s1.equals(s2) : s2 == null ? 1 : 0)) {
+/*  94 */       System.out.println("a");
+/*     */     } else {
+/*  96 */       System.out.println("b");
+/*     */     }
+/*  98 */     System.out.println("end");
+/*     */   }
+/*     */   
+/*     */   public void ternaryOperatorInIfElse5(String s1, String s2)
+/*     */   {
+/* 102 */     System.out.println("start");
+/* 104 */     if ((s1 == null ? s2 == null ? 1 : 0 : s1 + s2 == null ? 1 : 0) != 0) {
+/* 105 */       System.out.println("a");
+/*     */     } else {
+/* 107 */       System.out.println("b");
+/*     */     }
+/* 109 */     System.out.println("end");
+/*     */   }
+/*     */   
+/*     */   public void ternaryOperatorInIfElse6(String s1, String s2)
+/*     */   {
+/* 113 */     System.out.println("start");
+/* 115 */     if ((s1 == null ? s2 == null ? s1 != null ? 1 : 0 : s2 != null ? 1 : 0 : s1 + s2 == null ? s1 != null ? 1 : 0 : s2 != null ? 1 : 0) != 0) {
+/* 116 */       System.out.println("a");
+/*     */     } else {
+/* 118 */       System.out.println("b");
+/*     */     }
+/* 120 */     System.out.println("end");
+/*     */   }
+/*     */   
+/*     */   public void ternaryOperatorInIfElseFalse(String s1, String s2)
+/*     */   {
+/* 124 */     System.out.println("start");
+/* 126 */     if ((s1 == null ? 0 : 0) != 0) {
+/* 127 */       System.out.println("a");
+/*     */     } else {
+/* 129 */       System.out.println("b");
+/*     */     }
+/* 131 */     System.out.println("end");
+/*     */   }
+/*     */   
+/*     */   public void ternaryOperatorInIfElseANDCondition(String s1, String s2)
+/*     */   {
+/* 135 */     System.out.println("start");
+/*     */     label61:
+/*     */     
+/*     */     {
+/* 137 */       if (s1 == s2) {
+/* 137 */         if ((s1 == null ? s2 == null ? true : false : s1.equals(s2))) {
+/* 137 */           if (s1 == s2)
+/*     */           {
+/* 138 */             System.out.println("a");
+/*     */             break label61;
+/*     */           }
+/*     */         }
+/*     */       }
+/* 140 */       System.out.println("b");
+/*     */     }
+/* 142 */     System.out.println("end");
+/*     */   }
+/*     */   
+/*     */   public void ternaryOperatorInIfElseORCondition(String s1, String s2)
+/*     */   {
+/* 146 */     System.out.println("start");
+/*     */     label53:
+/*     */     
+/*     */     {
+/* 148 */       if (s1 != s2) {
+/* 148 */         if (!(s1 == null ? s2 == null ? true : false : s1.equals(s2))) {
+/* 148 */           if (s1 != s2) {
+/*     */             break label53;
+/*     */           }
+/*     */         }
+/*     */       }
+/* 149 */       System.out.println("a");
+/*     */     }
+/*     */     label61:
+/*     */     
+/*     */     {
+/*     */       break label61;
+/* 151 */       System.out.println("b");
+/*     */     }
+/* 153 */     System.out.println("end");
+/*     */   }
+/*     */   
+/*     */   public String castTernaryOperator()
+/*     */   {
+/* 157 */     return Short.toString((short)(this == null ? 1 : 2));
+/*     */   }
+/*     */ }

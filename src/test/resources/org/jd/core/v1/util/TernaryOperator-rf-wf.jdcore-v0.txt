@@ -177,4 +177,3 @@ public class TernaryOperator
     return Short.toString((short)(this == null ? 1 : 2));
   }
 }
-

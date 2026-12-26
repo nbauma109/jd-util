@@ -13,6 +13,9 @@ import org.junit.Test;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -40,13 +43,18 @@ public class MethodPatcherTest {
         return "    " + signature + " " + MethodPatcher.PATCH_COMMENT + "{\n        " + body + "\n    }\n\n";
     }
 
+    /** A failed method once patched when lines are not realigned: nothing is added. */
+    private static String replaced(String signature, String body) {
+        return "    " + signature + " " + MethodPatcher.PATCH_COMMENT + "{\n        " + body + "\n    }\n";
+    }
+
     @Test
     public void theFailedBodyIsReplacedAndPaddedToKeepTheNumberOfLines() throws ParseException {
         String code = source(working("public int ok()", "return 1;"), failed("public int broken(int a)"));
         String fallback = source(working("public int ok()", "return 99;"), working("public int broken(int a)", "return a * 2;"));
 
         assertEquals(source(working("public int ok()", "return 1;"), patched("public int broken(int a)", "return a * 2;")),
-                MethodPatcher.patchCode(code, fallback));
+                MethodPatcher.patchCode(code, fallback, true));
     }
 
     @Test
@@ -54,7 +62,7 @@ public class MethodPatcherTest {
         String code = source(failed("void broken()")).replace("\n", "\r\n");
         String fallback = source(working("void broken()", "run();")).replace("\n", "\r\n");
 
-        assertEquals(source(patched("void broken()", "run();")).replace("\n", "\r\n"), MethodPatcher.patchCode(code, fallback));
+        assertEquals(source(patched("void broken()", "run();")).replace("\n", "\r\n"), MethodPatcher.patchCode(code, fallback, true));
     }
 
     @Test
@@ -63,7 +71,7 @@ public class MethodPatcherTest {
         String fallback = source(working("void broken()", "a();\n        b();"));
 
         assertEquals(source("    void broken() " + MethodPatcher.PATCH_COMMENT + "{\n        a();\n        b();\n    }\n"),
-                MethodPatcher.patchCode(code, fallback));
+                MethodPatcher.patchCode(code, fallback, false));
     }
 
     @Test
@@ -71,22 +79,22 @@ public class MethodPatcherTest {
         String code = source(failed("void broken(int a)"), failed("void broken(java.lang.String s)"));
         String fallback = source(working("void broken(String s)", "s();"), working("void broken(int a)", "i();"));
 
-        assertEquals(source(patched("void broken(int a)", "i();"), patched("void broken(java.lang.String s)", "s();")),
-                MethodPatcher.patchCode(code, fallback));
+        assertEquals(source(replaced("void broken(int a)", "i();"), replaced("void broken(java.lang.String s)", "s();")),
+                MethodPatcher.patchCode(code, fallback, false));
     }
 
     @Test
     public void aSourceWithoutAFailedMethodIsReturnedWithoutReadingTheFallback() throws ParseException {
         String code = source(working("int ok()", "return 1;"));
 
-        assertEquals(code, MethodPatcher.patchCode(code, "not Java"));
+        assertEquals(code, MethodPatcher.patchCode(code, "not Java", false));
     }
 
     @Test
     public void aFailedMethodWithNoCounterpartStaysAsItIs() throws ParseException {
         String code = source(failed("void onlyHere()"));
 
-        assertEquals(code, MethodPatcher.patchCode(code, source(working("void other()", "run();"))));
+        assertEquals(code, MethodPatcher.patchCode(code, source(working("void other()", "run();")), false));
     }
 
     @Test
@@ -97,7 +105,7 @@ public class MethodPatcherTest {
         String code = source(failed("void a()"), String.format(field, "", "// " + FAILED + "7"));
         String fallback = source(working("void a()", local), String.format(field, "", "b();"));
 
-        String result = MethodPatcher.patchCode(code, fallback);
+        String result = MethodPatcher.patchCode(code, fallback, false);
 
         assertEquals(source("    void a() " + MethodPatcher.PATCH_COMMENT + "{\n        " + local + "\n    }\n",
                 String.format(field, MethodPatcher.PATCH_COMMENT, "b();")), result);
@@ -110,7 +118,7 @@ public class MethodPatcherTest {
         String fallback = source(working("void outer()", String.format(local, "go();")));
 
         assertEquals(source("    void outer() " + MethodPatcher.PATCH_COMMENT + "{\n        "
-                + String.format(local, "go();") + "\n    }\n"), MethodPatcher.patchCode(code, fallback));
+                + String.format(local, "go();") + "\n    }\n"), MethodPatcher.patchCode(code, fallback, false));
     }
 
     private static String resource(String name) throws IOException {
@@ -122,14 +130,104 @@ public class MethodPatcherTest {
     /**
      * The outputs for {@code TernaryOperator} of the JD-Core test corpus, compiled by JDK 1.3.1: the one of JD-Core at commit
      * c2f5490e, the first to write failed methods as {@code assert false} statements, which gives up on two methods, and the
-     * one of JD-Core V0 at commit 490df4d6. They are inputs only: how well each decompiler did is not what is tested.
+     * one of JD-Core V0 at commit 490df4d6, each written by its line number printer. They are inputs only: how well each
+     * decompiler did is not what is tested.
+     *
+     * @param options {@code rt-wf} for realigned line numbers ({@code r}) which are not written ({@code w}), and so on
      */
-    @Test
-    public void realOutputsOfJdCoreArePatched() throws IOException, ParseException {
-        String result = MethodPatcher.patchCode(resource("TernaryOperator.jdcore-v1.txt"),
-                resource("TernaryOperator.jdcore-v0.txt"));
+    private static String patchRealOutputs(String options) throws IOException, ParseException {
+        String result = MethodPatcher.patchCode(resource("TernaryOperator-" + options + ".jdcore-v1.txt"),
+                resource("TernaryOperator-" + options + ".jdcore-v0.txt"), options.startsWith("rt"));
 
-        assertEquals(resource("TernaryOperator.patched.txt"), result);
+        assertEquals(options, resource("TernaryOperator-" + options + ".patched.txt"), result);
+        return result;
+    }
+
+    /** Every numbered line stands on the line of that number, and there are {@code count} of them. */
+    private static void assertRealigned(int count, String result) {
+        String[] lines = result.split("\n");
+        int numbered = 0;
+        for (int i = 0; i < lines.length; i++) {
+            Matcher margin = NUMBERED_LINE.matcher(lines[i]);
+            if (margin.lookingAt()) {
+                assertEquals(lines[i], i + 1, Integer.parseInt(margin.group(1)));
+                numbered++;
+            }
+        }
+        assertEquals(count, numbered);
+    }
+
+    private static final Pattern NUMBERED_LINE = Pattern.compile("/\\* *(\\d+) \\*/");
+
+    @Test
+    public void realOutputsWithoutLineNumberOptionsArePatched() throws IOException, ParseException {
+        patchRealOutputs("rf-wf");
+    }
+
+    @Test
+    public void realOutputsKeepAMarginOnEveryLine() throws IOException, ParseException {
+        String result = patchRealOutputs("rf-wt");
+
+        assertTrue(result, Arrays.stream(result.split("\n")).allMatch(line -> line.matches("/\\*[ \\d]{5}\\*/.*")));
+    }
+
+    @Test
+    public void realRealignedOutputsDoNotMoveAnyLine() throws IOException, ParseException {
+        String result = patchRealOutputs("rt-wf");
+
+        assertEquals(resource("TernaryOperator-rt-wf.jdcore-v1.txt").lines().count(), result.lines().count());
+    }
+
+    @Test
+    public void realRealignedOutputsKeepEveryNumberedLineAtItsNumber() throws IOException, ParseException {
+        String result = patchRealOutputs("rt-wt");
+
+        assertRealigned(resource("TernaryOperator-rt-wt.jdcore-v0.txt").split("/\\* *\\d+ \\*/", -1).length - 1, result);
+    }
+
+    @Test
+    public void aRealignedBodyMovesDownToItsLineAndTheBlankLinesAfterItMakeRoom() throws ParseException {
+        String code = "class A {\n void a() {\n  " + STUB + "\n }\n\n\n int f;\n}\n";
+        String fallback = "class A {\n void a()\n {\n  b();\n }\n}\n";
+
+        assertEquals("class A {\n void a() \n" + MethodPatcher.PATCH_COMMENT + "{\n  b();\n }\n\n int f;\n}\n",
+                MethodPatcher.patchCode(code, fallback, true));
+    }
+
+    @Test
+    public void aRealignedBodyMovesUpOverTheBlankLinesBeforeItsSignature() throws ParseException {
+        String code = "class A {\n\n\n void a() {\n  " + STUB + "\n }\n}\n";
+        String fallback = "class A {\n void a() {\n  b();\n }\n}\n";
+
+        assertEquals("class A {\n void a() " + MethodPatcher.PATCH_COMMENT + "{\n  b();\n }\n\n\n}\n",
+                MethodPatcher.patchCode(code, fallback, true));
+    }
+
+    @Test
+    public void aRealignedBodyDoesNotMoveOverCode() throws ParseException {
+        String code = "class A {\n int f;\n void a() {\n  " + STUB + "\n }\n}\n";
+        String fallback = "class A {\n void a() {\n  b();\n }\n}\n";
+
+        assertEquals("class A {\n int f;\n void a() " + MethodPatcher.PATCH_COMMENT + "{\n  b();\n }\n}\n",
+                MethodPatcher.patchCode(code, fallback, true));
+    }
+
+    @Test
+    public void marginsTakeTheWidthOfTheSource() throws ParseException {
+        String code = "/*     */ class A {\n/*     */   void a() {\n/* 100 */     " + STUB + "\n/*     */   }\n/*     */ }\n";
+        String fallback = "/*   */ class A {\n/*   */   void a()\n/*   */   {\n/* 9 */     new java.util.Date();\n/*   */   }\n/*   */ }\n";
+
+        assertEquals("/*     */ class A {\n/*     */   void a() " + MethodPatcher.PATCH_COMMENT
+                + "{\n/*   9 */     new java.util.Date();\n/*     */   }\n/*     */ }\n",
+                MethodPatcher.patchCode(code, fallback, false));
+    }
+
+    @Test
+    public void anImportAddedWithoutAHeaderFollowsTheMargin() throws ParseException {
+        String code = "/*   */ class A {\n/*   */   void a() { " + STUB + " }\n/*   */ }\n";
+        String fallback = "import java.util.Date;\nclass A {\n void a() { new Date(); }\n}\n";
+
+        assertTrue(MethodPatcher.patchCode(code, fallback, false).startsWith("/*   */ import java.util.Date; class A {"));
     }
 
     private static String file(String header, String... members) {
@@ -153,9 +251,9 @@ public class MethodPatcherTest {
         String fallback = file("import java.util.Date;\nimport java.util.BitSet;\n", "void a() { new Date(); new BitSet(); }\n");
 
         assertEquals("package demo; import java.util.BitSet; import java.util.Date;\n",
-                header(MethodPatcher.patchCode(file("", "void a() { " + STUB + " }\n"), fallback)));
+                header(MethodPatcher.patchCode(file("", "void a() { " + STUB + " }\n"), fallback, false)));
         assertEquals("package demo;\nimport java.util.Date; import java.util.BitSet;\n",
-                header(MethodPatcher.patchCode(file("import java.util.Date;\n", "void a() { " + STUB + " }\n"), fallback)));
+                header(MethodPatcher.patchCode(file("import java.util.Date;\n", "void a() { " + STUB + " }\n"), fallback, false)));
     }
 
     @Test
@@ -164,7 +262,7 @@ public class MethodPatcherTest {
         String fallback = "import java.util.Date;\nclass Calc {\n void a() { new Date(); }\n}\n";
 
         assertEquals("import java.util.Date; class Calc {\n void a() " + MethodPatcher.PATCH_COMMENT + "{ new Date(); }\n}\n",
-                MethodPatcher.patchCode(code, fallback));
+                MethodPatcher.patchCode(code, fallback, false));
     }
 
     @Test
@@ -172,7 +270,7 @@ public class MethodPatcherTest {
         String code = file("import java.awt.List;\n", "void a() { " + STUB + " }\n");
         String fallback = file("import java.util.List;\n", "void a() { List<String> l = null; x.List(); }\n");
 
-        String result = MethodPatcher.patchCode(code, fallback);
+        String result = MethodPatcher.patchCode(code, fallback, false);
 
         assertEquals("{ java.util.List<String> l = null; x.List(); }", patchedBody(result));
         assertEquals("package demo;\nimport java.awt.List;\n", header(result));
@@ -182,9 +280,9 @@ public class MethodPatcherTest {
     public void aNameWhichTheSourceDeclaresOrUsesForAnotherTypeIsQualified() throws ParseException {
         String fallback = file("import java.util.Date;\n", "void a() { new Date(); }\n");
 
-        String declared = MethodPatcher.patchCode(file("", "void a() { " + STUB + " }\n", "class Date {}\n"), fallback);
+        String declared = MethodPatcher.patchCode(file("", "void a() { " + STUB + " }\n", "class Date {}\n"), fallback, false);
         // without an import, Date is here a type of the package
-        String used = MethodPatcher.patchCode(file("", "Date d;\n", "void a() { " + STUB + " }\n"), fallback);
+        String used = MethodPatcher.patchCode(file("", "Date d;\n", "void a() { " + STUB + " }\n"), fallback, false);
 
         assertTrue(declared, declared.contains("new java.util.Date();"));
         assertTrue(used, used.contains("new java.util.Date();"));
@@ -196,7 +294,7 @@ public class MethodPatcherTest {
         String code = file("import other.String;\nimport other.Helper;\n", "void a() { " + STUB + " }\n");
         String fallback = file("", "void a() { String s = Helper.name(); }\n");
 
-        assertEquals("{ java.lang.String s = demo.Helper.name(); }", patchedBody(MethodPatcher.patchCode(code, fallback)));
+        assertEquals("{ java.lang.String s = demo.Helper.name(); }", patchedBody(MethodPatcher.patchCode(code, fallback, false)));
     }
 
     @Test
@@ -205,7 +303,7 @@ public class MethodPatcherTest {
         String fallback = file("import static java.util.Objects.hash;\nimport java.util.*;\nimport java.lang.Thread;\nimport demo.Helper;\n",
                 "void a() { new Thread(); new Helper(); hash(); }\n");
 
-        String result = MethodPatcher.patchCode(code, fallback);
+        String result = MethodPatcher.patchCode(code, fallback, false);
 
         assertEquals("package demo;\nimport static java.util.Objects.requireNonNull;\nimport java.io.*;\n", header(result));
         assertEquals("{ new Thread(); new Helper(); hash(); }", patchedBody(result));
@@ -217,7 +315,7 @@ public class MethodPatcherTest {
         String fallback = file("", "void a() { String s; Helper.run(); Runnable r = Helper::run; @Deprecated int i; }\n");
 
         assertEquals("{ String s; Helper.run(); Runnable r = Helper::run; @Deprecated int i; }",
-                patchedBody(MethodPatcher.patchCode(code, fallback)));
+                patchedBody(MethodPatcher.patchCode(code, fallback, false)));
     }
 
     @Test
@@ -225,7 +323,7 @@ public class MethodPatcherTest {
         String code = "import other.Helper;\nclass Calc {\n void a() { " + STUB + " }\n}\n";
         String fallback = "class Calc {\n void a() { new Helper(); }\n}\n";
 
-        assertEquals("{ new Helper(); }", patchedBody(MethodPatcher.patchCode(code, fallback)));
+        assertEquals("{ new Helper(); }", patchedBody(MethodPatcher.patchCode(code, fallback, false)));
     }
 
     @Test
@@ -234,7 +332,7 @@ public class MethodPatcherTest {
         String fallback = "record Range(int from) {\n Range {\n check(from);\n }\n}\n";
 
         assertEquals("record Range(int from) {\n Range " + MethodPatcher.PATCH_COMMENT + "{\n check(from);\n }\n}\n",
-                MethodPatcher.patchCode(code, fallback));
+                MethodPatcher.patchCode(code, fallback, false));
     }
 
     @Test
@@ -244,13 +342,13 @@ public class MethodPatcherTest {
                 "void a(Map<String, int[]> first, int second) throws Exception { first.put(\"first\", new int[] { second + this.second }); }\n");
 
         assertEquals("{ second.put(\"first\", new int[] { first + this.second }); }",
-                patchedBody(MethodPatcher.patchCode(code, fallback)));
+                patchedBody(MethodPatcher.patchCode(code, fallback, false)));
     }
 
     @Test
     public void anUnparsableFallbackIsReported() {
         String code = source(failed("void broken()"));
 
-        assertThrows(ParseException.class, () -> MethodPatcher.patchCode(code, "class {"));
+        assertThrows(ParseException.class, () -> MethodPatcher.patchCode(code, "class {", false));
     }
 }

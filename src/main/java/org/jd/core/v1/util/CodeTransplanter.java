@@ -137,7 +137,9 @@ final class CodeTransplanter {
             imports.append(target.headerEnd == 0 ? "" : " ").append("import ").append(qualifiedName).append(';')
                     .append(target.headerEnd == 0 ? " " : "");
         }
-        return new StringBuilder(patched).insert(target.headerEnd, imports).toString();
+        // without a header, the first token comes after the margin of the first line, if any
+        int offset = target.headerEnd == 0 ? target.tokens.get(0).start() : target.headerEnd;
+        return new StringBuilder(patched).insert(offset, imports).toString();
     }
 
     /** What the simple names of a source file refer to. */

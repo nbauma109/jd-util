@@ -1,0 +1,159 @@
+package org.jd.core.test;
+
+
+
+
+public class TernaryOperator
+{
+  protected String str = "str";
+  
+  public void ternaryOperator(String s) {
+    System.out.println("start");
+    
+    this.str = (s == null) ? "1" : "2";
+
+
+
+    
+    System.out.println("end");
+  }
+  
+  public void ternaryOperatorsInTernaryOperator(String s) {
+    System.out.println("start");
+    
+    s = (s == null) ? ((s == null) ? "1" : "2") : ((s == null) ? "3" : "4");
+    
+    System.out.println("end");
+  }
+  
+  public boolean ternaryOperatorsInReturn(String s) {
+    System.out.println("start");
+    
+    long time = System.currentTimeMillis();
+    
+    return (s == s && time >= time);
+  }
+  
+  public void ternaryOperatorInIf1(String s1, String s2) {
+    System.out.println("start");
+    
+    if ((s1 == null) ? ((s2 == null)) : s1.equals(s2)) {
+      System.out.println("a");
+    }
+    System.out.println("end");
+  }
+  
+  public void ternaryOperatorInIfElse0(String s1, String s2) {
+    System.out.println("start");
+    
+    if (s1 != null && s1.length() > 0) {
+      System.out.println("a");
+    } else {
+      System.out.println("b");
+    } 
+    System.out.println("end");
+  }
+  
+  public void ternaryOperatorInIfElse1(String s1, String s2) {
+    System.out.println("start");
+    
+    if ((s1 == null) ? ((s2 == null)) : s1.equals(s2)) {
+      System.out.println("a");
+    } else {
+      System.out.println("b");
+    } 
+    System.out.println("end");
+  }
+  
+  public void ternaryOperatorInIfElse2(String s1, String s2) {
+    System.out.println("start");
+    
+    if ((s1 == null) ? false : ((s1.length() > 0))) {
+      System.out.println("a");
+    } else {
+      System.out.println("b");
+    } 
+    System.out.println("end");
+  }
+  
+  public void ternaryOperatorInIfElse3(String s1, String s2) {
+    System.out.println("start");
+    
+    if ((s1 != null) ? ((s1.length() > 0)) : false) {
+      System.out.println("a");
+    } else {
+      System.out.println("b");
+    } 
+    System.out.println("end");
+  }
+  
+  public void ternaryOperatorInIfElse4(String s1, String s2) {
+    System.out.println("start");
+    
+    if ((s1 == null) ? s1.equals(s2) : ((s2 == null))) {
+      System.out.println("a");
+    } else {
+      System.out.println("b");
+    } 
+    System.out.println("end");
+  }
+  
+  public void ternaryOperatorInIfElse5(String s1, String s2) {
+    System.out.println("start");
+    
+    if ((s1 == null) ? ((s2 == null)) : ((s1 + s2 == null))) {
+      System.out.println("a");
+    } else {
+      System.out.println("b");
+    } 
+    System.out.println("end");
+  }
+  
+  public void ternaryOperatorInIfElse6(String s1, String s2) {
+    System.out.println("start");
+    
+    if ((s1 == null) ? ((s2 == null) ? ((s1 != null)) : ((s2 != null))) : ((s1 + s2 == null) ? ((s1 != null)) : ((s2 != null)))) {
+      System.out.println("a");
+    } else {
+      System.out.println("b");
+    } 
+    System.out.println("end");
+  }
+  
+  public void ternaryOperatorInIfElseFalse(String s1, String s2) {
+    System.out.println("start");
+    
+    if ((s1 == null) ? false : false) {
+      System.out.println("a");
+    } else {
+      System.out.println("b");
+    } 
+    System.out.println("end");
+  }
+  
+  public void ternaryOperatorInIfElseANDCondition(String s1, String s2) {
+    assert false : "Decompilation failed at line #135 -> offsets [0]";
+    
+    assert false : "Decompilation failed at line #137 -> offsets [8]";
+    assert false : "Decompilation failed at line #138 -> offsets [42]";
+    
+    assert false : "Decompilation failed at line #140 -> offsets [53]";
+    
+    assert false : "Decompilation failed at line #142 -> offsets [61]";
+    assert false : "Decompilation failed at line #143 -> offsets [69]";
+  }
+  public void ternaryOperatorInIfElseORCondition(String s1, String s2) {
+    assert false : "Decompilation failed at line #146 -> offsets [0]";
+    
+    assert false : "Decompilation failed at line #148 -> offsets [8]";
+    assert false : "Decompilation failed at line #149 -> offsets [42]";
+    
+    assert false : "Decompilation failed at line #151 -> offsets [53]";
+    
+    assert false : "Decompilation failed at line #153 -> offsets [61]";
+    assert false : "Decompilation failed at line #154 -> offsets [69]";
+  }
+  public String castTernaryOperator() {
+    return Short.toString((this == null) ? 1 : 2);
+  }
+}

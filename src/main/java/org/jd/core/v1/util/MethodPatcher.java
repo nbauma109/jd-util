@@ -47,7 +47,7 @@ public final class MethodPatcher {
      *
      * <p>Prerequisites, which are not checked:</p>
      * <ul>
-     * <li>both sources are whole compilation units, decompiled from the same class file;</li>
+     * <li>both sources are whole compilation units, decompiled from the same class file with the same line number options;</li>
      * <li>both are syntactically valid Java, as the parser does not recover from errors;</li>
      * <li>the failed methods carry the marker. JD-Core V1 writes it from the line number table, so a class compiled without
      * line numbers gets no marker and is left as it is;</li>
@@ -56,42 +56,45 @@ public final class MethodPatcher {
      * are not considered.</li>
      * </ul>
      *
-     * <p>Lines do not move, unless a body is longer than the one that it replaces: added imports share the line of the last
-     * import, and a shorter body is padded.</p>
+     * <p>The layout follows the line number options of the decompilers:</p>
+     * <ul>
+     * <li>when line numbers are realigned, the lines of a moved body stand where they stand in the fallback, and blank lines are
+     * added or removed around it so that what follows does not move;</li>
+     * <li>otherwise no blank line is added;</li>
+     * <li>when line numbers are written in the margin, which is recognized from the first line of {@code sourceCode}, every line
+     * of the result has one, of the same width.</li>
+     * </ul>
+     *
+     * <p>Added imports share the line of the last import, so that they move nothing.</p>
      *
      * @param sourceCode         the source whose failed methods are to be patched, typically from JD-Core V1
      * @param fallbackSourceCode the source of the same class from another decompiler, typically JD-Core V0
+     * @param realignLineNumbers whether the sources were decompiled with their lines realigned on the line numbers
      * @return the patched source, or {@code sourceCode} itself if no method has to be replaced
      * @throws ParseException if one of the two sources is not valid Java, in which case the caller should keep
      *         {@code sourceCode}; a lexical error is thrown as an unchecked {@code TokenMgrException}
      */
-    public static String patchCode(String sourceCode, String fallbackSourceCode) throws ParseException {
+    public static String patchCode(String sourceCode, String fallbackSourceCode, boolean realignLineNumbers)
+            throws ParseException {
         if (!sourceCode.contains(DECOMPILATION_FAILED_AT_LINE)) {
             return sourceCode;
         }
         Map<String, MethodBodyRange> methods = methodsByKey(sourceCode);
         Map<String, MethodBodyRange> fallbacks = methodsByKey(fallbackSourceCode);
-        String lineSeparator = sourceCode.contains("\r\n") ? "\r\n" : "\n";
         CodeTransplanter transplanter = new CodeTransplanter(sourceCode, fallbackSourceCode);
-        StringBuilder patched = new StringBuilder();
-        int copied = 0;
+        PatchedSource patched = new PatchedSource(sourceCode, realignLineNumbers);
         // in the order of the source, so that a method comes before the methods of the classes that it declares
         for (Map.Entry<String, MethodBodyRange> method : methods.entrySet()) {
             MethodBodyRange range = method.getValue();
             MethodBodyRange fallback = fallbacks.get(method.getKey());
-            if (fallback != null && range.bodyStart() >= copied) {
-                String body = sourceCode.substring(range.bodyStart(), range.bodyEnd());
-                if (body.contains(DECOMPILATION_FAILED_AT_LINE)) {
-                    String fallbackBody = transplanter.adapt(fallbackSourceCode, fallback.bodyStart(), fallback.bodyEnd(), range.bodyStart());
-                    patched.append(sourceCode, copied, range.bodyStart()).append(PATCH_COMMENT).append(fallbackBody);
-                    for (long i = fallbackBody.lines().count(); i < body.lines().count(); i++) {
-                        patched.append(lineSeparator);
-                    }
-                    copied = range.bodyEnd();
-                }
+            if (fallback != null && !patched.isReplaced(range.bodyStart())
+                    && sourceCode.substring(range.bodyStart(), range.bodyEnd()).contains(DECOMPILATION_FAILED_AT_LINE)) {
+                patched.replace(range.bodyStart(), range.bodyEnd(), PATCH_COMMENT,
+                        transplanter.adapt(fallbackSourceCode, fallback.bodyStart(), fallback.bodyEnd(), range.bodyStart()),
+                        PatchedSource.lineOf(fallbackSourceCode, fallback.bodyStart()));
             }
         }
-        return transplanter.addImports(patched.append(sourceCode, copied, sourceCode.length()).toString());
+        return transplanter.addImports(patched.finish());
     }
 
     /**
