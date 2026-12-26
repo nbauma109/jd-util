@@ -15,18 +15,30 @@ import org.jd.core.v1.model.javasyntax.type.ObjectType;
 import org.jd.core.v1.parser.JavaParseResult;
 import org.jd.core.v1.parser.JdJavaSourceParser;
 import org.jd.core.v1.parser.ParseException;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 import java.io.IOException;
+import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.util.Collections;
+import java.util.List;
+
+import javax.tools.DiagnosticCollector;
+import javax.tools.JavaFileObject;
+import javax.tools.SimpleJavaFileObject;
+import javax.tools.ToolProvider;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.apache.bcel.Const.ACC_SYNTHETIC;
 import static org.junit.Assert.*;
 
 public class ParserRealignerTest implements DefaultTest {
+
+    @Rule
+    public final TemporaryFolder classes = new TemporaryFolder();
 
     @Test
     public void testGrammarDeclarationPrefixes() throws ParseException {
@@ -601,6 +613,68 @@ public class ParserRealignerTest implements DefaultTest {
         assertTrue(actual, actual.contains("super::<K>log"));
         assertTrue(actual, actual.contains("factory()::<K>log"));
         JdJavaSourceParser.parse(actual);
+    }
+
+    @Test
+    public void testFieldsWithoutLineNumbersStayAheadOfTheInitializersWhichReadThem() throws Exception {
+        String source = String.join("\n",
+                "class A {",
+                "  static final Object FIRST = new Object();",
+                "  static final Object SECOND;",
+                "  static {",
+                "    /* 5 */ System.out.println(FIRST);",
+                "    /* 12 */ SECOND = new Object();",
+                "  }",
+                "  final Object fourth = new Object();",
+                "  Object fifth;",
+                "  {",
+                "    /* 20 */ System.out.println(fourth);",
+                "    /* 21 */ fifth = fourth;",
+                "  }",
+                "  static final Object SIXTH = new Object();",
+                "  Object third = /* 30 */ new Object();",
+                "}",
+                "");
+
+        String actual = new ParserRealigner().realign(source);
+
+        assertCompiles(actual);
+        String[] lines = actual.split("\\R");
+        for (int number : new int[] {5, 12, 20, 21, 30}) {
+            assertTrue(actual, lines[number - 1].matches("/\\*\\s*" + number + " \\*/.*"));
+        }
+    }
+
+    @Test
+    public void testLayoutDoesNotMoveFieldsAcrossTheInitializersWhichReadThem() throws Exception {
+        for (String modifier : new String[] {"static ", ""}) {
+            StringBuilder source = new StringBuilder("class A {\n");
+            for (int i = 0; i < 6; i++) {
+                source.append(modifier).append("final Object F").append(i).append(" = new Object();\n");
+            }
+            source.append(modifier).append("{\n/* 4 */ System.out.println(F0);\n/* 5 */ System.out.println(F5);\n}\n}\n");
+
+            String actual = new ParserRealigner().realign(source.toString());
+
+            assertCompiles(actual);
+            String[] lines = actual.split("\\R");
+            assertTrue(actual, lines[3].contains("System.out.println(F0)"));
+            assertTrue(actual, lines[4].contains("System.out.println(F5)"));
+        }
+    }
+
+    private void assertCompiles(String source) throws IOException {
+        JavaFileObject file = new SimpleJavaFileObject(URI.create("string:///A.java"), JavaFileObject.Kind.SOURCE) {
+            @Override
+            public CharSequence getCharContent(boolean ignoreEncodingErrors) {
+                return source;
+            }
+        };
+        DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
+        Boolean compiled = ToolProvider.getSystemJavaCompiler()
+                .getTask(null, null, diagnostics, List.of("-d", classes.newFolder().getPath()), null, List.of(file))
+                .call();
+        assertTrue(diagnostics.getDiagnostics() + "\n" + source, compiled);
     }
 
     private void testParseRealign(String inputName, String outputName)

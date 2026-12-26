@@ -78,11 +78,14 @@ import org.jd.core.v1.parser.util.ASTUtilities;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.Utils;
 import org.jd.core.v1.service.fragmenter.javasyntaxtojavafragment.util.JavaFragmentFactory;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.function.Consumer;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.ArrayList;
 
@@ -103,6 +106,7 @@ import static org.apache.bcel.Const.ACC_TRANSIENT;
 import static org.apache.bcel.Const.ACC_TRANSITIVE;
 import static org.apache.bcel.Const.ACC_VOLATILE;
 import static org.apache.bcel.Const.MAJOR_25;
+import static org.jd.core.v1.parser.util.LineNumberUtilities.findOrderSensitiveInitializers;
 import static org.jd.core.v1.model.javasyntax.declaration.Declaration.FLAG_ANONYMOUS;
 import static org.jd.core.v1.model.javasyntax.declaration.Declaration.FLAG_DEFAULT;
 import static org.jd.core.v1.model.javasyntax.declaration.Declaration.FLAG_SEALED;
@@ -138,6 +142,8 @@ public class CompilationUnitVisitor extends StatementVisitor {
     private final SingleLineStatementVisitor singleLineStatementVisitor = new SingleLineStatementVisitor();
     private final String mainInternalName;
     private boolean emptyConstants;
+    /** Fields and initializer blocks which the layout must not move, when line numbers are realigned */
+    private final Set<MemberDeclaration> orderSensitiveInitializers = Collections.newSetFromMap(new IdentityHashMap<>());
 
     public CompilationUnitVisitor(Loader loader, String mainInternalTypeName, int majorVersion, ImportsFragment importsFragment) {
         super(loader, mainInternalTypeName, majorVersion, importsFragment);
@@ -724,7 +730,7 @@ public class CompilationUnitVisitor extends StatementVisitor {
         if ((declaration.getFlags() & FLAG_ANONYMOUS) == 0) {
             visitNamedConstructor(declaration, statements);
         } else if (!Utils.isEmpty(statements)) {
-            visitAnonymousConstructor(statements);
+            visitAnonymousConstructor(statements, !orderSensitiveInitializers.contains(declaration));
         }
     }
 
@@ -826,9 +832,12 @@ public class CompilationUnitVisitor extends StatementVisitor {
         }
     }
 
-    private void visitAnonymousConstructor(BaseStatement statements) {
+    private void visitAnonymousConstructor(BaseStatement statements, boolean movable) {
         int fragmentCount0 = fragments.size();
-        fragments.add(StartMovableJavaBlockFragment.START_MOVABLE_METHOD_BLOCK);
+
+        if (movable) {
+            fragments.add(StartMovableJavaBlockFragment.START_MOVABLE_METHOD_BLOCK);
+        }
 
         StartBlockFragment start = JavaFragmentFactory.addStartInstanceInitializerBlock(fragments);
         int fragmentCount2 = fragments.size();
@@ -843,7 +852,9 @@ public class CompilationUnitVisitor extends StatementVisitor {
             JavaFragmentFactory.addEndInstanceInitializerBlock(fragments, start);
         }
 
-        fragments.add(EndMovableJavaBlockFragment.END_MOVABLE_BLOCK);
+        if (movable) {
+            fragments.add(EndMovableJavaBlockFragment.END_MOVABLE_BLOCK);
+        }
     }
 
     @Override
@@ -1024,7 +1035,11 @@ public class CompilationUnitVisitor extends StatementVisitor {
     @Override
     public void visit(FieldDeclaration declaration) {
         if ((declaration.getFlags() & ACC_SYNTHETIC) == 0) {
-            fragments.add(StartMovableJavaBlockFragment.START_MOVABLE_FIELD_BLOCK);
+            boolean movable = !orderSensitiveInitializers.contains(declaration);
+
+            if (movable) {
+                fragments.add(StartMovableJavaBlockFragment.START_MOVABLE_FIELD_BLOCK);
+            }
 
             tokens = new Tokens();
 
@@ -1061,7 +1076,9 @@ public class CompilationUnitVisitor extends StatementVisitor {
 
             fragments.add(TokensFragment.END_DECLARATION_OR_STATEMENT_BLOCK_SEMICOLON);
 
-            fragments.add(EndMovableJavaBlockFragment.END_MOVABLE_BLOCK);
+            if (movable) {
+                fragments.add(EndMovableJavaBlockFragment.END_MOVABLE_BLOCK);
+            }
         }
     }
 
@@ -1412,6 +1429,10 @@ public class CompilationUnitVisitor extends StatementVisitor {
     public void visit(MemberDeclarations list) {
         int size = list.size();
 
+        if (isRealignLineNumbers()) {
+            orderSensitiveInitializers.addAll(findOrderSensitiveInitializers(list));
+        }
+
         if (size > 0) {
             int fragmentCount2 = fragments.size();
             Iterator<MemberDeclaration> iterator = list.iterator();
@@ -1563,7 +1584,11 @@ public class CompilationUnitVisitor extends StatementVisitor {
         BaseStatement statements = declaration.getStatements();
 
         if (statements != null) {
-            fragments.add(StartMovableJavaBlockFragment.START_MOVABLE_METHOD_BLOCK);
+            boolean movable = !orderSensitiveInitializers.contains(declaration);
+
+            if (movable) {
+                fragments.add(StartMovableJavaBlockFragment.START_MOVABLE_METHOD_BLOCK);
+            }
 
             storeContext();
             currentMethodParamNames.clear();
@@ -1576,7 +1601,9 @@ public class CompilationUnitVisitor extends StatementVisitor {
             statements.accept(this);
             JavaFragmentFactory.addEndMethodBody(fragments, start);
 
-            fragments.add(EndMovableJavaBlockFragment.END_MOVABLE_BLOCK);
+            if (movable) {
+                fragments.add(EndMovableJavaBlockFragment.END_MOVABLE_BLOCK);
+            }
 
             restoreContext();
         }

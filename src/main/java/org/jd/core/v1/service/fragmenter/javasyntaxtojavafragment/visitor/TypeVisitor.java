@@ -687,6 +687,10 @@ public class TypeVisitor extends AbstractJavaSyntaxVisitor {
         }
     }
 
+    protected boolean isRealignLineNumbers() {
+        return realignLineNumbers;
+    }
+
     public void setRealignLineNumbers(boolean realignLineNumbers) {
         this.realignLineNumbers = realignLineNumbers;
     }
