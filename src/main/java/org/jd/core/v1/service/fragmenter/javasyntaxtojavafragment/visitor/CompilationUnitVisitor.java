@@ -959,7 +959,10 @@ public class CompilationUnitVisitor extends StatementVisitor {
                 }
             }
 
-            fragments.add(StartMovableJavaBlockFragment.START_MOVABLE_FIELD_BLOCK);
+            // Nothing may be declared before the constants, so they must not move behind a pinned block
+            fragments.add(keepInitializerOrder
+                    ? StartMovableJavaBlockFragment.START_PINNED_FIELD_BLOCK
+                    : StartMovableJavaBlockFragment.START_MOVABLE_FIELD_BLOCK);
 
             constants.get(0).accept(this);
 

@@ -684,6 +684,21 @@ public class ParserRealignerTest implements DefaultTest {
         assertCompiles(new ParserRealigner().realign(source));
     }
 
+    @Test
+    public void testEnumConstantsStayAheadOfAnInitializerWithoutStaticFields() throws Exception {
+        String source = String.join("\n",
+                "enum A {",
+                "  X, Y, Z;",
+                "  static {",
+                "    /* 2 */ System.out.println(1);",
+                "    /* 3 */ System.out.println(2);",
+                "  }",
+                "}",
+                "");
+
+        assertCompiles(new ParserRealigner().realign(source));
+    }
+
     private void assertCompiles(String source) throws IOException {
         JavaFileObject file = new SimpleJavaFileObject(URI.create("string:///A.java"), JavaFileObject.Kind.SOURCE) {
             @Override
