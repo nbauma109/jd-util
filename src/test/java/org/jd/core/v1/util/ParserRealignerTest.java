@@ -699,6 +699,21 @@ public class ParserRealignerTest implements DefaultTest {
         assertCompiles(new ParserRealigner().realign(source));
     }
 
+    @Test
+    public void testImportsKeptWhenLinesAreShort() throws Exception {
+        String source = """
+            import java.util.ArrayList; import java.util.List; import java.util.concurrent.Callable; \
+            class A { static final List<String> NAMES; static final Callable<String> TASK; \
+            static { /* 5 */ NAMES = new ArrayList<String>(); TASK = null; } }""";
+
+        String actual = new ParserRealigner().realign(source);
+
+        assertTrue(actual, actual.contains("import java.util.ArrayList;"));
+        assertTrue(actual, actual.contains("import java.util.List;"));
+        assertTrue(actual, actual.contains("import java.util.concurrent.Callable;"));
+        assertCompiles(actual);
+    }
+
     private void assertCompiles(String source) throws IOException {
         JavaFileObject file = new SimpleJavaFileObject(URI.create("string:///A.java"), JavaFileObject.Kind.SOURCE) {
             @Override

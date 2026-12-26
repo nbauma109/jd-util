@@ -30,6 +30,8 @@ public record JavaParseResult(String packageName,
       ImportsFragment importsFragment = JavaFragmentFactory.newImportsFragment();
       for (JavaImport javaImport : imports()) {
           importsFragment.addImport(javaImport);
+          // The names of parsed source are written as they are: none can be qualified instead, so no import can be cut
+          importsFragment.keep(javaImport.getInternalName());
       }
       importsFragment.initLineCounts();
       return importsFragment;

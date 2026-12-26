@@ -66,7 +66,7 @@ public class ImportsFragment extends FlexibleFragment implements JavaFragment {
         maximalLineCount = initialLineCount = lineCount = importMap.size();
     }
 
-    /** Keeps the import when the imports are cut to the lines they have: an annotation is written in front of a name that must stay as it is */
+    /** Keeps the import when the imports are cut to the lines they have: a name is written which cannot do without it */
     public void keep(String internalName) {
         pinned.add(internalName);
     }
