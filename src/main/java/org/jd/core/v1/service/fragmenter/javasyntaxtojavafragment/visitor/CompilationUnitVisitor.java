@@ -78,11 +78,14 @@ import org.jd.core.v1.parser.util.ASTUtilities;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.Utils;
 import org.jd.core.v1.service.fragmenter.javasyntaxtojavafragment.util.JavaFragmentFactory;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.function.Consumer;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.ArrayList;
 
@@ -103,6 +106,7 @@ import static org.apache.bcel.Const.ACC_TRANSIENT;
 import static org.apache.bcel.Const.ACC_TRANSITIVE;
 import static org.apache.bcel.Const.ACC_VOLATILE;
 import static org.apache.bcel.Const.MAJOR_25;
+import static org.jd.core.v1.parser.util.LineNumberUtilities.findOrderSensitiveInitializers;
 import static org.jd.core.v1.model.javasyntax.declaration.Declaration.FLAG_ANONYMOUS;
 import static org.jd.core.v1.model.javasyntax.declaration.Declaration.FLAG_DEFAULT;
 import static org.jd.core.v1.model.javasyntax.declaration.Declaration.FLAG_SEALED;
@@ -138,6 +142,9 @@ public class CompilationUnitVisitor extends StatementVisitor {
     private final SingleLineStatementVisitor singleLineStatementVisitor = new SingleLineStatementVisitor();
     private final String mainInternalName;
     private boolean emptyConstants;
+    private boolean keepInitializerOrder;
+    /** Fields and initializer blocks which the layout must not move */
+    private final Set<MemberDeclaration> orderSensitiveInitializers = Collections.newSetFromMap(new IdentityHashMap<>());
 
     public CompilationUnitVisitor(Loader loader, String mainInternalTypeName, int majorVersion, ImportsFragment importsFragment) {
         super(loader, mainInternalTypeName, majorVersion, importsFragment);
@@ -724,7 +731,7 @@ public class CompilationUnitVisitor extends StatementVisitor {
         if ((declaration.getFlags() & FLAG_ANONYMOUS) == 0) {
             visitNamedConstructor(declaration, statements);
         } else if (!Utils.isEmpty(statements)) {
-            visitAnonymousConstructor(statements);
+            visitAnonymousConstructor(statements, orderSensitiveInitializers.contains(declaration));
         }
     }
 
@@ -826,9 +833,11 @@ public class CompilationUnitVisitor extends StatementVisitor {
         }
     }
 
-    private void visitAnonymousConstructor(BaseStatement statements) {
+    private void visitAnonymousConstructor(BaseStatement statements, boolean pinned) {
         int fragmentCount0 = fragments.size();
-        fragments.add(StartMovableJavaBlockFragment.START_MOVABLE_METHOD_BLOCK);
+        fragments.add(pinned
+                ? StartMovableJavaBlockFragment.START_PINNED_METHOD_BLOCK
+                : StartMovableJavaBlockFragment.START_MOVABLE_METHOD_BLOCK);
 
         StartBlockFragment start = JavaFragmentFactory.addStartInstanceInitializerBlock(fragments);
         int fragmentCount2 = fragments.size();
@@ -950,7 +959,10 @@ public class CompilationUnitVisitor extends StatementVisitor {
                 }
             }
 
-            fragments.add(StartMovableJavaBlockFragment.START_MOVABLE_FIELD_BLOCK);
+            // Nothing may be declared before the constants, so they must not move behind a pinned block
+            fragments.add(keepInitializerOrder
+                    ? StartMovableJavaBlockFragment.START_PINNED_FIELD_BLOCK
+                    : StartMovableJavaBlockFragment.START_MOVABLE_FIELD_BLOCK);
 
             constants.get(0).accept(this);
 
@@ -1024,7 +1036,9 @@ public class CompilationUnitVisitor extends StatementVisitor {
     @Override
     public void visit(FieldDeclaration declaration) {
         if ((declaration.getFlags() & ACC_SYNTHETIC) == 0) {
-            fragments.add(StartMovableJavaBlockFragment.START_MOVABLE_FIELD_BLOCK);
+            fragments.add(orderSensitiveInitializers.contains(declaration)
+                    ? StartMovableJavaBlockFragment.START_PINNED_FIELD_BLOCK
+                    : StartMovableJavaBlockFragment.START_MOVABLE_FIELD_BLOCK);
 
             tokens = new Tokens();
 
@@ -1408,9 +1422,21 @@ public class CompilationUnitVisitor extends StatementVisitor {
         }
     }
 
+    /**
+     * Keeps the layout from moving fields and initializer blocks whose textual order matters. Meant for
+     * parsed sources, which compile as long as that order is preserved.
+     */
+    public void setKeepInitializerOrder(boolean keepInitializerOrder) {
+        this.keepInitializerOrder = keepInitializerOrder;
+    }
+
     @Override
     public void visit(MemberDeclarations list) {
         int size = list.size();
+
+        if (keepInitializerOrder) {
+            orderSensitiveInitializers.addAll(findOrderSensitiveInitializers(list));
+        }
 
         if (size > 0) {
             int fragmentCount2 = fragments.size();
@@ -1563,7 +1589,9 @@ public class CompilationUnitVisitor extends StatementVisitor {
         BaseStatement statements = declaration.getStatements();
 
         if (statements != null) {
-            fragments.add(StartMovableJavaBlockFragment.START_MOVABLE_METHOD_BLOCK);
+            fragments.add(orderSensitiveInitializers.contains(declaration)
+                    ? StartMovableJavaBlockFragment.START_PINNED_METHOD_BLOCK
+                    : StartMovableJavaBlockFragment.START_MOVABLE_METHOD_BLOCK);
 
             storeContext();
             currentMethodParamNames.clear();
