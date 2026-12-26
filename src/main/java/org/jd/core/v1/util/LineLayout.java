@@ -23,8 +23,8 @@ final class LineLayout {
 
     /** A line of source without its margin; {@code number} is 0 when unknown. */
     private record Line(int number, String text) {
-        boolean isSpare() {
-            return number == 0 && text.isBlank();
+        boolean isBlank() {
+            return text.isBlank();
         }
     }
 
@@ -89,7 +89,7 @@ final class LineLayout {
         }
         int position = lines.size();
         for (int i = lines.size() - 1; i >= 0 && lines.get(i).number() == 0; i--) {
-            if (lines.get(i).isSpare()) {
+            if (lines.get(i).isBlank()) {
                 position = i;
                 break;
             }
@@ -103,7 +103,7 @@ final class LineLayout {
     private static void removeBlankLines(List<Line> lines, int count) {
         int excess = count;
         for (int i = lines.size() - 1; excess > 0 && i >= 0 && lines.get(i).number() == 0; i--) {
-            if (lines.get(i).isSpare()) {
+            if (lines.get(i).isBlank()) {
                 lines.remove(i);
                 excess--;
             }

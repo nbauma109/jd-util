@@ -62,7 +62,8 @@ public final class MethodPatcher {
 
     /**
      * Replaces, in {@code sourceCode}, the body of each method which failed to decompile by the body of the same method in
-     * {@code fallbackSourceCode}, unless that one failed too. Nothing is decompiled here: the caller provides both sources.
+     * {@code fallbackSourceCode}, unless that one failed too or is written with another number of parameters. Nothing is
+     * decompiled here: the caller provides both sources.
      *
      * <p>A failed method is recognized by {@link #BYTE_CODE} or {@link #DECOMPILATION_FAILED_AT_LINE} in its body, and its
      * counterpart by the names of its class and method and the erased simple names of its parameter types. In the moved body,
@@ -116,7 +117,8 @@ public final class MethodPatcher {
             MethodBodyRange counterpart = counterparts.get(method.getKey());
             if (counterpart != null && range.bodyStart() >= copied
                     && hasFailed(sourceCode.substring(range.bodyStart(), range.bodyEnd()))
-                    && !hasFailed(fallbackSourceCode.substring(counterpart.bodyStart(), counterpart.bodyEnd()))) {
+                    && !hasFailed(fallbackSourceCode.substring(counterpart.bodyStart(), counterpart.bodyEnd()))
+                    && transplanter.canAdapt(counterpart.bodyStart(), range.bodyStart())) {
                 appendUntilBody(patched, sourceCode, copied, range.bodyStart());
                 patched.append(fallback.comment()).append(transplanter.adapt(fallbackSourceCode, counterpart.bodyStart(),
                         counterpart.bodyEnd(), range.bodyStart()));

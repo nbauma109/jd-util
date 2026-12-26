@@ -35,6 +35,14 @@ final class CodeTransplanter {
     }
 
     /**
+     * Whether the two methods whose bodies start there list as many parameters. A compact constructor lists none, unlike the
+     * explicit form of the same constructor, and the body of one is not valid in the other.
+     */
+    boolean canAdapt(int start, int targetStart) {
+        return origin.parameterNames(start).size() == target.parameterNames(targetStart).size();
+    }
+
+    /**
      * The body found between {@code start} and {@code end} in the origin source, ready to replace the one which starts at
      * {@code targetStart} in the target source.
      */
@@ -64,10 +72,8 @@ final class CodeTransplanter {
 
     private static Map<String, String> parameterRenames(List<String> from, List<String> to) {
         Map<String, String> renames = new HashMap<>();
-        if (from.size() == to.size()) {
-            for (int i = 0; i < from.size(); i++) {
-                renames.put(from.get(i), to.get(i));
-            }
+        for (int i = 0; i < from.size(); i++) {
+            renames.put(from.get(i), to.get(i));
         }
         return renames;
     }
@@ -195,10 +201,11 @@ final class CodeTransplanter {
         /** The index of the token which ends the parameter list, before any throws clause, or -1 if there is no list. */
         private int closingParenthesisBefore(int bodyStart) {
             int i = 0;
-            while (i < tokens.size() && tokens.get(i).start() < bodyStart) {
+            while (tokens.get(i).start() < bodyStart) {
                 i++;
             }
-            for (i--; i >= 0 && !is(i, "{") && !is(i, "}") && !is(i, ";"); i--) {
+            // the brace which opens the type ends the search at the latest
+            for (i--; !is(i, "{") && !is(i, "}") && !is(i, ";"); i--) {
                 if (is(i, ")")) {
                     return i;
                 }
@@ -210,16 +217,14 @@ final class CodeTransplanter {
             StringBuilder name = new StringBuilder();
             boolean isStatic = false;
             int i = keyword + 1;
-            for (; i < tokens.size() && !tokens.get(i).is(";"); i++) {
+            for (; !tokens.get(i).is(";"); i++) {
                 if (tokens.get(i).is("static")) {
                     isStatic = true;
                 } else {
                     name.append(tokens.get(i).image());
                 }
             }
-            if (i < tokens.size()) {
-                headerEnd = tokens.get(i).end();
-            }
+            headerEnd = tokens.get(i).end();
             if (tokens.get(keyword).is("package")) {
                 packageName = name.toString();
             } else if (!isStatic && name.indexOf("*") < 0) {
@@ -231,7 +236,7 @@ final class CodeTransplanter {
         private boolean isDeclaration(int i) {
             JavaToken token = tokens.get(i);
             return (token.is("class") || token.is("interface") || token.is("enum") || token.is("record"))
-                    && !is(i - 1, ".") && i + 1 < tokens.size() && tokens.get(i + 1).isIdentifierOrKeyword();
+                    && !is(i - 1, ".") && tokens.get(i + 1).isIdentifierOrKeyword();
         }
 
         /** Whether the token at {@code i} is a name which is not a member of something, nor the name of a method. */
@@ -243,7 +248,7 @@ final class CodeTransplanter {
         }
 
         private boolean is(int i, String text) {
-            return i >= 0 && i < tokens.size() && tokens.get(i).is(text);
+            return i >= 0 && tokens.get(i).is(text);
         }
     }
 }

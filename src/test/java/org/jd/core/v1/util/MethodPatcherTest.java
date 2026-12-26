@@ -366,4 +366,90 @@ public class MethodPatcherTest {
         assertEquals("{ second.put(\"first\", new int[] { first + this.second }); }",
                 patchedBody(patch(code, fallback)));
     }
+
+    /** Sources as they come, so that the whole of a result can be given. */
+    private static String layOut(String code) throws ParseException {
+        return MethodPatcher.patchCode(code, "", MethodPatcher.Fallback.JD_CORE_V0, true, false);
+    }
+
+    @Test
+    public void linesAreOnlyMovedWithinTheRoomWhichIsThere() throws ParseException {
+        // no blank line above: the lines are added where the number asks for them
+        assertEquals("class A {\n\nrun();\n}", layOut("class A {\n/* 3 */ run();\n}"));
+        // no blank line to remove, at the start or since the last numbered line
+        assertEquals("class A {\nrun();\n}", layOut("class A {\n/* 1 */ run();\n}"));
+        assertEquals("a();\n\nb();\nc();", layOut("/* 1 */ a();\n\n/* 3 */ b();\n/* 3 */ c();"));
+    }
+
+    @Test
+    public void anErrorCommentFollowingCodeKeepsItsLine() throws ParseException {
+        String signature = "    @Deprecated /* Error */\n    void broken() ";
+        String code = source(signature + "{\n        " + MethodPatcher.BYTE_CODE + "\n    }\n");
+
+        assertEquals(source("    @Deprecated \n    void broken() " + PATCHED + "{\n        run();\n    }\n"),
+                patch(code, source(working("void broken()", "run();"))));
+    }
+
+    @Test
+    public void theErrorCommentOfAMethodAlreadyPatchedIsNotRemovedTwice() throws ParseException {
+        String code = source("    /* Error */\n" + failed("void first()"), failed("void second()"));
+        String fallback = source(working("void first()", "a();"), working("void second()", "b();"));
+
+        assertEquals(source(replaced("void first()", "a();"), replaced("void second()", "b();")), patch(code, fallback));
+    }
+
+    @Test
+    public void namesWhichTheFallbackDeclaresOrWhichAreNotTypesAreNotQualified() throws ParseException {
+        String header = "import a.Local;\nimport a.value;\n";
+        String body = "class Local {}\n        int value = 0;\n        use(new Local(), value);";
+
+        String result = patch(file(header, failed("void broken()")), source(working("void broken()", body)));
+
+        assertEquals("{\n        " + body + "\n    }", patchedBody(result));
+    }
+
+    @Test
+    public void annotationsAndEveryKindOfDeclaredType() throws ParseException {
+        String header = "import a.Tag;\nimport a.Kind;\nimport a.Shape;\nimport a.Point;\n";
+        String members = "    interface Shape {}\n    enum Kind {}\n    record Point(int x) {}\n";
+        String body = String.join("\n        ", "Object record = Kind.class;", "record = null;", "@Tag(1) Shape shape = null;",
+                "Point point = null;");
+
+        String result = patch(file("import b.Tag;\n", members, failed("void broken()")),
+                file(header, working("void broken()", body)));
+
+        assertTrue(result, patchedBody(result).contains("@a.Tag(1) a.Shape shape"));
+    }
+
+    @Test
+    public void aCompactConstructorAfterOtherMembers() throws ParseException {
+        for (String member : List.of("", "static int count;", "static void run() {}")) {
+            String code = "record Range(int low) {\n" + member + "\nRange {\n" + STUB + "\n}\n}\n";
+            String fallback = "record Range(int low) {\nRange {\ncheck(low);\n}\n}\n";
+
+            assertTrue(member, patch(code, fallback).contains("Range " + PATCHED + "{\ncheck(low);\n}"));
+        }
+    }
+
+    @Test
+    public void aBlankLineIsAddedBetweenTwoNumberedLines() throws ParseException {
+        assertEquals("a();\n\nb();", layOut("/* 1 */ a();\n/* 3 */ b();"));
+    }
+
+    @Test
+    public void theErrorCommentOfAnUnpatchedMethodStaysWithIt() throws ParseException {
+        String lost = "    /* Error */\n" + failed("void lost()");
+        String code = source(lost, failed("void broken()"));
+
+        assertEquals(source(lost, replaced("void broken()", "run();")),
+                patch(code, source(working("void broken()", "run();"))));
+    }
+
+    @Test
+    public void aCompactConstructorIsNotReplacedByTheExplicitForm() throws ParseException {
+        String code = "record Range(int low) {\nRange {\n" + STUB + "\n}\n}\n";
+        String fallback = "record Range(int low) {\nRange(int value) {\ncheck(value);\n}\n}\n";
+
+        assertEquals(code, patch(code, fallback));
+    }
 }
