@@ -18,7 +18,7 @@ public class NewExpression extends AbstractLineNumberExpression {
     private final BodyDeclaration bodyDeclaration;
     private boolean diamondPossible;
     private Expression qualifier;
-    private final boolean varArgs;
+    private boolean varArgs;
 
     public NewExpression(int lineNumber, ObjectType type, String descriptor, boolean varArgs, boolean diamondPossible) {
         this(lineNumber, type, descriptor, null, varArgs, diamondPossible);
@@ -35,6 +35,19 @@ public class NewExpression extends AbstractLineNumberExpression {
 
     public boolean isVarArgs() {
         return varArgs;
+    }
+
+    /**
+     * Controls whether the trailing array argument is printed as separate arguments. Set it to
+     * {@code false} to keep the array where expanding it would select another constructor or
+     * change the meaning of an argument.
+     */
+    public void setVarArgs(boolean varArgs) {
+        this.varArgs = varArgs;
+    }
+
+    public int getParameterTypeCount() {
+        return parameters == null ? 0 : parameters.size();
     }
 
     @Override

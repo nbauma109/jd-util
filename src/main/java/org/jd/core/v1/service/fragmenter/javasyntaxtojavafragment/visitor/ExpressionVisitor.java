@@ -15,6 +15,7 @@ import org.jd.core.v1.model.javafragment.StartBlockFragment;
 import org.jd.core.v1.model.javafragment.StartBodyFragment;
 import org.jd.core.v1.model.javafragment.StartStatementsBlockFragment.Group;
 import org.jd.core.v1.model.javafragment.TokensFragment;
+import org.jd.core.v1.model.javasyntax.declaration.ExpressionVariableInitializer;
 import org.jd.core.v1.model.javasyntax.declaration.ArrayVariableInitializer;
 import org.jd.core.v1.model.javasyntax.declaration.BodyDeclaration;
 import org.jd.core.v1.model.javasyntax.declaration.VariableInitializer;
@@ -122,7 +123,8 @@ public class ExpressionVisitor extends TypeVisitor {
     protected boolean inExpressionFlag;
     protected boolean inInvokeNewFlag;
     protected boolean inVarArgMethod;
-    protected boolean inVarArgParam;
+    // The only expression which may be expanded or omitted: the array passed as the varargs argument
+    private Expression varArgArgument;
     protected int parameterTypeCount;
     protected Set<String> currentMethodParamNames = new HashSet<>();
     protected String currentTypeName;
@@ -152,15 +154,11 @@ public class ExpressionVisitor extends TypeVisitor {
     @Override
     public void visit(ArrayExpression expression) {
         Expression array = expression.getExpression();
-        boolean ivpf = inVarArgParam;
-        // The accessed array is not an argument of its own: it is never expanded or omitted
-        inVarArgParam = false;
         // Without parentheses, the index of an access to "new int[2]" would be read as a second dimension
         visit(expression, array, array.isNewArray());
         tokens.add(StartBlockToken.START_ARRAY_BLOCK);
         expression.getIndex().accept(this);
         tokens.add(EndBlockToken.END_ARRAY_BLOCK);
-        inVarArgParam = ivpf;
     }
 
     @Override
@@ -288,27 +286,35 @@ public class ExpressionVisitor extends TypeVisitor {
         }
         int size = list.size();
         boolean ief = inExpressionFlag;
-        boolean ivapf = inVarArgParam;
         Iterator<Expression> iterator = list.iterator();
 
         while (size-- > 1) {
             inExpressionFlag = !endsWithEmptyArray(list, size);
-            inVarArgParam = inVarArgMethod && list.size() - size >= parameterTypeCount;
-            iterator.next().accept(this);
-            inVarArgParam = ivapf;
+            acceptArgument(iterator.next(), list.size() - size);
             if (!tokens.isEmpty()) {
                 tokens.add(TextToken.COMMA_SPACE);
             }
         }
         inExpressionFlag = false;
-        inVarArgParam = inVarArgMethod && list.size() - size >= parameterTypeCount;
-        iterator.next().accept(this);
+        acceptArgument(iterator.next(), list.size() - size);
         inExpressionFlag = ief;
-        inVarArgParam = ivapf;
     }
 
-    private static boolean endsWithEmptyArray(Expressions list, int remaining) {
-        return remaining == 1 && list.getLast() instanceof NewArray newArray && newArray.isEmptyNewArray();
+    private void acceptArgument(Expression argument, int position) {
+        varArgArgument = inVarArgMethod && position >= parameterTypeCount ? argument : null;
+        argument.accept(this);
+    }
+
+    // Only an empty array passed as the varargs argument is omitted, along with its separator
+    private boolean endsWithEmptyArray(Expressions list, int remaining) {
+        return remaining == 1 && inVarArgMethod && isEmptyArray(list.getLast());
+    }
+
+    private static boolean isEmptyArray(Expression expression) {
+        if (expression instanceof NewInitializedArray newInitializedArray) {
+            return newInitializedArray.getArrayInitializer().isEmpty();
+        }
+        return expression instanceof NewArray newArray && newArray.isEmptyNewArray();
     }
 
     @Override
@@ -459,6 +465,21 @@ public class ExpressionVisitor extends TypeVisitor {
         tokens.add(new NumericConstantToken(String.valueOf(expression.getLongValue()) + 'L'));
     }
 
+    private void visitCallParameters(BaseExpression parameters, boolean varArgs, int parameterCount) {
+        boolean ief = inExpressionFlag;
+        boolean ivmf = inVarArgMethod;
+        int ptc = parameterTypeCount;
+        inExpressionFlag = false;
+        inVarArgMethod = varArgs;
+        parameterTypeCount = parameterCount;
+        // A list of arguments designates its own varargs argument
+        varArgArgument = varArgs && parameters instanceof Expression argument ? argument : null;
+        parameters.accept(this);
+        inExpressionFlag = ief;
+        inVarArgMethod = ivmf;
+        parameterTypeCount = ptc;
+    }
+
     @Override
     public void visit(MethodInvocationExpression expression) {
         BaseTypeArgument nonWildcardTypeArguments = expression.getNonWildcardTypeArguments();
@@ -477,17 +498,9 @@ public class ExpressionVisitor extends TypeVisitor {
         tokens.add(StartBlockToken.START_PARAMETERS_BLOCK);
 
         if (parameters != null) {
-            boolean ief = inExpressionFlag;
-            boolean ivmf = inVarArgMethod;
-            boolean ivpf = inVarArgParam;
-            inExpressionFlag = false;
-            inVarArgMethod = expression.isVarArgs() && !expression.getName().equals(currentMethodName);
-            parameterTypeCount = expression.getParameterTypeCount();
-            inVarArgParam = inVarArgMethod && parameters.size() == 1;
-            parameters.accept(this);
-            inExpressionFlag = ief;
-            inVarArgMethod = ivmf;
-            inVarArgParam = ivpf;
+            visitCallParameters(parameters,
+                    expression.isVarArgs() && !expression.getName().equals(currentMethodName),
+                    expression.getParameterTypeCount());
         }
 
         tokens.add(EndBlockToken.END_PARAMETERS_BLOCK);
@@ -558,10 +571,8 @@ public class ExpressionVisitor extends TypeVisitor {
 
     @Override
     public void visit(NewArray expression) {
-        if (inVarArgParam && expression.isEmptyNewArray()) {
-            if (!tokens.isEmpty() && TextToken.COMMA_SPACE.equals(tokens.get(tokens.size() - 1))) {
-                tokens.remove(tokens.size() - 1);
-            }
+        if (expression == varArgArgument && expression.isEmptyNewArray()) {
+            removeTrailingComma();
             return;
         }
         tokens.addLineNumberToken(expression);
@@ -602,8 +613,13 @@ public class ExpressionVisitor extends TypeVisitor {
 
     @Override
     public void visit(NewInitializedArray expression) {
+        boolean expanded = expression == varArgArgument && isExpandable(expression);
+        if (expanded && isEmptyArray(expression)) {
+            removeTrailingComma();
+            return;
+        }
         tokens.addLineNumberToken(expression);
-        if (inVarArgParam && expression.getArrayInitializer() != null) {
+        if (expanded) {
             ArrayVariableInitializer arrayInitializer = expression.getArrayInitializer();
             if (arrayInitializer.isList()) {
                 Iterator<VariableInitializer> iterator = arrayInitializer.getList().iterator();
@@ -625,6 +641,50 @@ public class ExpressionVisitor extends TypeVisitor {
             type.accept(this);
             tokens.add(TextToken.SPACE);
             expression.getArrayInitializer().accept(this);
+        }
+    }
+
+    /**
+     * The elements of a byte or short array may be int constants, which only an array initializer
+     * converts implicitly: passed as separate arguments, they would not compile. Neither would bare
+     * nested initializers. A single element which is null, or an array which fits the type of the
+     * varargs array, would be read as that array itself.
+     */
+    private static boolean isExpandable(NewInitializedArray expression) {
+        ArrayVariableInitializer initializer = expression.getArrayInitializer();
+        if (initializer.isEmpty()) {
+            return true;
+        }
+        Type type = expression.getType();
+        if (type.equals(PrimitiveType.TYPE_BYTE.createType(1)) || type.equals(PrimitiveType.TYPE_SHORT.createType(1))) {
+            return false;
+        }
+        for (VariableInitializer element : initializer) {
+            if (!(element instanceof ExpressionVariableInitializer)) {
+                return false;
+            }
+        }
+        if (initializer.size() > 1) {
+            return true;
+        }
+        Expression sole = ((ExpressionVariableInitializer) initializer.getFirst()).getExpression();
+        if (sole.isNullExpression()) {
+            return false;
+        }
+        Type soleType = sole.getType();
+        // An 'int[]' is no 'Object[]': it stays an element
+        return soleType.getDimension() < type.getDimension()
+                || soleType.getDimension() == type.getDimension() && isPrimitiveArray(soleType);
+    }
+
+    // The descriptor of a primitive array is its brackets followed by a single letter
+    private static boolean isPrimitiveArray(Type type) {
+        return type instanceof ObjectType objectType && objectType.getDescriptor().length() == objectType.getDimension() + 1;
+    }
+
+    private void removeTrailingComma() {
+        if (!tokens.isEmpty() && TextToken.COMMA_SPACE.equals(tokens.get(tokens.size() - 1))) {
+            tokens.remove(tokens.size() - 1);
         }
     }
 
@@ -662,7 +722,7 @@ public class ExpressionVisitor extends TypeVisitor {
 
         BaseExpression parameters = expression.getParameters();
         if (parameters != null) {
-            visitParameters(parameters);
+            visitCallParameters(parameters, expression.isVarArgs(), expression.getParameterTypeCount());
         }
 
         tokens.add(EndBlockToken.END_PARAMETERS_BLOCK);
@@ -678,16 +738,13 @@ public class ExpressionVisitor extends TypeVisitor {
             currentTypeName = ot.getName();
             boolean ief = inExpressionFlag;
             boolean ivmf = inVarArgMethod;
-            boolean ivpf = inVarArgParam;
             int ptc = parameterTypeCount;
             inExpressionFlag = false;
             inVarArgMethod = false;
-            inVarArgParam = false;
             parameterTypeCount = 0;
             bodyDeclaration.accept(this);
             inExpressionFlag = ief;
             inVarArgMethod = ivmf;
-            inVarArgParam = ivpf;
             parameterTypeCount = ptc;
 
             if (! tokens.isEmpty()) {
@@ -729,16 +786,13 @@ public class ExpressionVisitor extends TypeVisitor {
         tokens.add(StartBlockToken.START_PARAMETERS_BLOCK);
         boolean ief = inExpressionFlag;
         boolean ivmf = inVarArgMethod;
-        boolean ivpf = inVarArgParam;
         int ptc = parameterTypeCount;
         inExpressionFlag = false;
         inVarArgMethod = false;
-        inVarArgParam = false;
         parameterTypeCount = 0;
         expression.getExpression().accept(this);
         inExpressionFlag = ief;
         inVarArgMethod = ivmf;
-        inVarArgParam = ivpf;
         parameterTypeCount = ptc;
         tokens.add(EndBlockToken.END_PARAMETERS_BLOCK);
     }
@@ -847,22 +901,18 @@ public class ExpressionVisitor extends TypeVisitor {
      */
     private void printTernaryOperatorExpression(Expression expression, boolean endsParameter) {
         boolean previousInExpressionFlag = inExpressionFlag;
-        boolean previousInVarArgParam = inVarArgParam;
 
         if (expression.getPriority() > 3) {
             tokens.add(TextToken.LEFTROUNDBRACKET);
             inExpressionFlag = false;
-            inVarArgParam = false;
             expression.accept(this);
             tokens.add(TextToken.RIGHTROUNDBRACKET);
         } else {
             inExpressionFlag = endsParameter;
-            inVarArgParam = false;
             expression.accept(this);
         }
 
         inExpressionFlag = previousInExpressionFlag;
-        inVarArgParam = previousInVarArgParam;
     }
 
     @Override
