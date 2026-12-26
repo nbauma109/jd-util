@@ -72,7 +72,8 @@ public class VisitorsHolder {
                     if (!enabled) {
                         return;
                     }
-                    if (depth == 0) {
+                    // The first block stored is the one which stays in place, those before it would move
+                    if (depth == 0 || depth == 1 && fragment.isPinned() && getSize() > 0) {
                         enabled = false;
                         return;
                     }
@@ -108,6 +109,8 @@ public class VisitorsHolder {
 
                 @Override
                 public void visit(StartMovableBlockFragment fragment) {
+                    // A pinned sibling of the block which stays in place ends the search
+                    enabled = enabled && (depth != 0 || !fragment.isPinned());
                     if (enabled) {
                         depth++;
                         index++;

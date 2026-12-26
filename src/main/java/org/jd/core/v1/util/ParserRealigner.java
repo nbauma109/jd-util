@@ -54,6 +54,7 @@ public class ParserRealigner {
         ImportsFragment importsFragment = parseResult.getImportsFragments();
         CompilationUnitVisitor visitor = new CompilationUnitVisitor(loader, internalTypeName, importsFragment);
         visitor.setRealignLineNumbers(true);
+        visitor.setKeepInitializerOrder(true);
         visitor.visit(compilationUnit);
         decompileContext.setBody(visitor.getFragments());
         layouter.process(decompileContext);
