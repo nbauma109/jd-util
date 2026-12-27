@@ -13,7 +13,6 @@ import org.junit.Test;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -67,31 +66,38 @@ public class MethodPatcherTest {
         return result.substring(0, result.indexOf("class Calc"));
     }
 
-    private static String resource(String name) throws IOException {
+    private static String resource(String name, String lineSeparator) throws IOException {
         try (InputStream in = MethodPatcherTest.class.getResourceAsStream(name)) {
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n").replace("\n", lineSeparator);
         }
     }
 
     /**
      * Patches real outputs, in the four combinations of the line number options. Both decompilers were asked to write line
      * numbers, with and without realignment ({@code rt} and {@code rf}); the expected results are named after the options
-     * of the patcher. Every one of them compiles.
+     * of the patcher. Every one of them compiles. Exercise both LF and CRLF regardless of the checkout's line endings.
      */
     private static void patchRealOutputs(String name, String source, String other, MethodPatcher.Fallback fallback)
             throws IOException, ParseException {
+        for (String lineSeparator : List.of("\n", "\r\n")) {
+            patchRealOutputs(name, source, other, fallback, lineSeparator);
+        }
+    }
+
+    private static void patchRealOutputs(String name, String source, String other, MethodPatcher.Fallback fallback,
+            String lineSeparator) throws IOException, ParseException {
         for (String input : List.of("rf", "rt")) {
             for (boolean write : new boolean[] { false, true }) {
                 boolean realign = "rt".equals(input);
                 String expected = name + '-' + input + (write ? "-wt" : "-wf") + ".patched.txt";
 
-                String result = MethodPatcher.patchCode(resource(name + '-' + input + '.' + source + ".txt"),
-                        resource(name + '-' + input + '.' + other + ".txt"), fallback, realign, write);
+                String result = MethodPatcher.patchCode(resource(name + '-' + input + '.' + source + ".txt", lineSeparator),
+                        resource(name + '-' + input + '.' + other + ".txt", lineSeparator), fallback, realign, write);
 
-                assertEquals(expected, resource(expected), result);
+                assertEquals(expected, resource(expected, lineSeparator), result);
                 assertEquals(expected, write, result.startsWith("/*"));
                 if (write) {
-                    assertTrue(expected, Arrays.stream(result.split("\\n")).allMatch(l -> l.matches("/\\*[ \\d]{4}\\*/.*")));
+                    assertTrue(expected, result.lines().allMatch(l -> l.matches("/\\*[ \\d]{4}\\*/.*")));
                 }
                 if (write && realign) {
                     assertRealigned(expected, result);
@@ -102,7 +108,7 @@ public class MethodPatcherTest {
 
     /** Every numbered line stands on the line of that number. */
     private static void assertRealigned(String name, String result) {
-        String[] lines = result.split("\\n");
+        String[] lines = result.lines().toArray(String[]::new);
         int numbered = 0;
         for (int i = 0; i < lines.length; i++) {
             Matcher margin = NUMBERED_LINE.matcher(lines[i]);
