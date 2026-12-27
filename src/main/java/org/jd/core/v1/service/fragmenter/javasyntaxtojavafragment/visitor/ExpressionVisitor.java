@@ -84,7 +84,9 @@ import org.jd.core.v1.service.fragmenter.javasyntaxtojavafragment.util.JavaFragm
 import org.jd.core.v1.service.fragmenter.javasyntaxtojavafragment.util.StringUtil;
 import org.jd.core.v1.util.DefaultList;
 
+import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedList;
@@ -163,19 +165,91 @@ public class ExpressionVisitor extends TypeVisitor {
 
     @Override
     public void visit(BinaryOperatorExpression expression) {
-        if (Arrays.binarySearch(BIN_OPS, expression.getOperator()) >= 0) {
+        if (!usesIterativeBinaryTraversal()) {
+            visitBinaryOperatorRecursively(expression);
+            return;
+        }
+
+        // A left-associative source expression can contain thousands of binary nodes.
+        // Keep the traversal on the heap, emitting tokens in the original in-order sequence.
+        Deque<Runnable> pending = new ArrayDeque<>();
+        scheduleBinaryOperator(expression, pending);
+        while (!pending.isEmpty()) {
+            pending.pop().run();
+        }
+    }
+
+    /**
+     * The built-in visitors do not override the binary visit or its operand helpers.
+     * Custom subclasses retain the original virtual dispatch unless they opt in.
+     */
+    protected boolean usesIterativeBinaryTraversal() {
+        Class<?> visitorClass = getClass();
+        return visitorClass == ExpressionVisitor.class || visitorClass == StatementVisitor.class
+                || visitorClass == CompilationUnitVisitor.class;
+    }
+
+    private void visitBinaryOperatorRecursively(BinaryOperatorExpression expression) {
+        if (isHexaOperator(expression)) {
             visitHexa(expression, expression.getLeftExpression());
-            tokens.add(TextToken.SPACE);
-            tokens.add(newTextToken(expression.getOperator()));
-            tokens.add(TextToken.SPACE);
+            writeBinaryOperator(expression);
             visitHexa(expression, expression.getRightExpression());
         } else {
             visit(expression, expression.getLeftExpression());
-            tokens.add(TextToken.SPACE);
-            tokens.add(newTextToken(expression.getOperator()));
-            tokens.add(TextToken.SPACE);
+            writeBinaryOperator(expression);
             visit(expression, expression.getRightExpression(), isParenthesisNeeded(expression));
         }
+    }
+
+    private static boolean isHexaOperator(BinaryOperatorExpression expression) {
+        return Arrays.binarySearch(BIN_OPS, expression.getOperator()) >= 0;
+    }
+
+    private void writeBinaryOperator(BinaryOperatorExpression expression) {
+        tokens.add(TextToken.SPACE);
+        tokens.add(newTextToken(expression.getOperator()));
+        tokens.add(TextToken.SPACE);
+    }
+
+    private void scheduleBinaryOperator(BinaryOperatorExpression expression, Deque<Runnable> pending) {
+        boolean hexa = isHexaOperator(expression);
+        pending.push(() -> scheduleBinaryOperand(expression, expression.getRightExpression(), hexa,
+                !hexa && isParenthesisNeeded(expression), pending));
+        pending.push(() -> writeBinaryOperator(expression));
+        pending.push(() -> scheduleBinaryOperand(expression, expression.getLeftExpression(), hexa, false, pending));
+    }
+
+    private void scheduleBinaryOperand(BinaryOperatorExpression parent, Expression child, boolean hexa,
+            boolean alwaysUseParenthesis, Deque<Runnable> pending) {
+        // Preserve accept() dispatch for custom expression implementations.
+        if (child.getClass() != BinaryOperatorExpression.class) {
+            visitBinaryOperand(parent, child, hexa, alwaysUseParenthesis);
+            return;
+        }
+
+        // A nested binary expression uses its own operator to select hexadecimal rendering,
+        // just as HexaExpressionVisitor delegates binary expressions back to this visitor.
+        if (needsParentheses(parent, child, alwaysUseParenthesis)) {
+            tokens.add(TextToken.LEFTROUNDBRACKET);
+            pending.push(() -> tokens.add(TextToken.RIGHTROUNDBRACKET));
+        }
+        scheduleBinaryOperator((BinaryOperatorExpression) child, pending);
+    }
+
+    private void visitBinaryOperand(BinaryOperatorExpression parent, Expression child, boolean hexa,
+            boolean alwaysUseParenthesis) {
+        if (hexa) {
+            visitHexa(parent, child);
+        } else if (alwaysUseParenthesis) {
+            visit(parent, child, true);
+        } else {
+            visit(parent, child);
+        }
+    }
+
+    private static boolean needsParentheses(Expression parent, Expression child, boolean alwaysUseParenthesis) {
+        return parent.getPriority() < child.getPriority()
+                || parent.getPriority() == 14 && child.getPriority() == 13 || alwaysUseParenthesis;
     }
 
     private static boolean isParenthesisNeeded(BinaryOperatorExpression parent) {
@@ -1117,7 +1191,7 @@ public class ExpressionVisitor extends TypeVisitor {
     }
 
     protected void visit(Expression parent, Expression child, boolean alwaysUseParenthesis) {
-        if (!(child instanceof LambdaIdentifiersExpression) && (parent.getPriority() < child.getPriority() || parent.getPriority() == 14 && child.getPriority() == 13 || alwaysUseParenthesis)) {
+        if (!(child instanceof LambdaIdentifiersExpression) && needsParentheses(parent, child, alwaysUseParenthesis)) {
             tokens.add(TextToken.LEFTROUNDBRACKET);
             child.accept(this);
             tokens.add(TextToken.RIGHTROUNDBRACKET);
@@ -1127,7 +1201,7 @@ public class ExpressionVisitor extends TypeVisitor {
     }
 
     protected void visitHexa(Expression parent, Expression child) {
-        if (parent.getPriority() < child.getPriority() || parent.getPriority() == 14 && child.getPriority() == 13) {
+        if (needsParentheses(parent, child, false)) {
             tokens.add(TextToken.LEFTROUNDBRACKET);
             child.accept(hexaExpressionVisitor);
             tokens.add(TextToken.RIGHTROUNDBRACKET);

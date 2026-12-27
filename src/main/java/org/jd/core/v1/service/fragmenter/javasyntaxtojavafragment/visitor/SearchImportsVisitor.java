@@ -142,10 +142,23 @@ public class SearchImportsVisitor extends AbstractJavaSyntaxVisitor {
 
     @Override
     public void visit(BinaryOperatorExpression expression) {
+        if (usesIterativeBinaryTraversal()) {
+            visitBinaryOperatorTree(expression, this::updateBinaryLineNumber);
+        } else {
+            updateBinaryLineNumber(expression);
+            super.visit(expression);
+        }
+    }
+
+    // Subclasses may opt in if they do not depend on recursive binary visit dispatch.
+    protected boolean usesIterativeBinaryTraversal() {
+        return getClass() == SearchImportsVisitor.class;
+    }
+
+    private void updateBinaryLineNumber(BinaryOperatorExpression expression) {
         if (maxLineNumber < expression.getLineNumber()) {
             maxLineNumber = expression.getLineNumber();
         }
-        super.visit(expression);
     }
 
     @Override

@@ -714,6 +714,18 @@ public class ParserRealignerTest implements DefaultTest {
         assertCompiles(actual);
     }
 
+    @Test
+    public void testRealignDeepStringConcatenation() throws ParseException {
+        // Larger than CollationData_zh_TW in OpenJDK, without depending on the installed JDK.
+        String expression = "\"start\"" + " + \"x\"".repeat(4096) + " + \"end\"";
+        String source = "class A { String value() { return " + expression + "; } }";
+
+        String actual = new ParserRealigner().realign(source);
+        JdJavaSourceParser.parse(actual);
+        String normalized = actual.replaceAll("/\\*\\s*\\d*\\s*\\*/", "").replaceAll("\\s+", " ");
+        assertTrue("The entire concatenation must survive realignment", normalized.contains("return " + expression + ";"));
+    }
+
     private void assertCompiles(String source) throws IOException {
         JavaFileObject file = new SimpleJavaFileObject(URI.create("string:///A.java"), JavaFileObject.Kind.SOURCE) {
             @Override

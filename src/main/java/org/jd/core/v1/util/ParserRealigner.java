@@ -68,5 +68,10 @@ public class ParserRealigner {
         public MaxLineNumberVisitor(Loader loader, String mainInternalName) {
             super(loader, mainInternalName);
         }
+
+        @Override
+        protected boolean usesIterativeBinaryTraversal() {
+            return getClass() == MaxLineNumberVisitor.class;
+        }
     }
 }
