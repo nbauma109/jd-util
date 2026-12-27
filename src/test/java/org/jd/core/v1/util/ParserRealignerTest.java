@@ -722,7 +722,12 @@ public class ParserRealignerTest implements DefaultTest {
 
         String actual = new ParserRealigner().realign(source);
         JdJavaSourceParser.parse(actual);
-        String normalized = actual.replaceAll("/\\*\\s*\\d*\\s*\\*/", "").replaceAll("\\s+", " ");
+        // The printer may prefix lines with a line-number margin; strip it without regex backtracking.
+        String normalized = String.join(" ", actual.lines()
+                .map(String::strip)
+                .map(line -> line.startsWith("/*") ? line.substring(line.indexOf("*/") + 2).strip() : line)
+                .filter(line -> !line.isEmpty())
+                .toList());
         assertTrue("The entire concatenation must survive realignment", normalized.contains("return " + expression + ";"));
     }
 
