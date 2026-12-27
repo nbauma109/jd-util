@@ -60,3 +60,31 @@ jobs:
         fail-on-cache-miss: true
     - name: Build with Maven
       run: mvn -B --no-transfer-progress -Dgpg.skip=true verify
+
+  build-windows:
+    name: build (17, temurin, Windows)
+    runs-on: windows-latest
+
+    steps:
+    # Exercise the same checkout line endings as the Maven release.
+    - name: Configure Git line endings
+      run: git config --global core.autocrlf true
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: Set up JDK 17 (temurin)
+      uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: '17'
+        cache: maven
+        cache-dependency-path: |
+          pom.xml
+          .github/maven-settings.xml
+    - name: Configure Maven repositories
+      run: |
+        New-Item -ItemType Directory -Force "$HOME/.m2" | Out-Null
+        Copy-Item .github/maven-settings.xml "$HOME/.m2/settings.xml" -Force
+    # Use the published Maven dependencies, as the release does.
+    - name: Build with Maven
+      run: mvn -B --no-transfer-progress "-Dgpg.skip=true" verify
