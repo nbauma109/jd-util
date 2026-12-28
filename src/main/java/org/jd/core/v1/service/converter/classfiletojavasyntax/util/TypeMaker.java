@@ -55,6 +55,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.IntStream;
 
 import static org.apache.bcel.Const.CONSTANT_Class;
 import static org.jd.core.v1.model.javasyntax.type.ObjectType.TYPE_OBJECT;
@@ -274,13 +275,25 @@ public class TypeMaker {
     }
 
     private MethodTypes readMethodTypes(String internalTypeName, Method method) {
-        ExceptionTable exceptionTable = method.getExceptionTable();
-        String[] exceptionTypeNames = exceptionTable == null || exceptionTable.getNumberOfExceptions() == 0 ? null : exceptionTable.getExceptionNames();
+        String[] exceptionTypeNames = getExceptionTypeNames(method);
         MethodTypes methodTypes = parseMethodSignature(internalTypeName, method.getName(), method.getSignature(), method.getGenericSignature(), exceptionTypeNames);
 
         // Keep the access flags: without ACC_VARARGS a call of this method prints its arguments as 'new T[] { a, b }'.
         // Methods with the same signature share one cached MethodTypes: copy it before setting the flags.
         return methodTypes.withAccessFlags(method.getAccessFlags());
+    }
+
+    /** @return the internal names of the declared exceptions, which BCEL's 'getExceptionNames()' gives with dots */
+    private static String[] getExceptionTypeNames(Method method) {
+        ExceptionTable exceptionTable = method.getExceptionTable();
+
+        if (exceptionTable == null || exceptionTable.getNumberOfExceptions() == 0) {
+            return new String[0];
+        }
+
+        return IntStream.of(exceptionTable.getExceptionIndexTable())
+                .mapToObj(index -> exceptionTable.getConstantPool().getConstantString(index, CONSTANT_Class))
+                .toArray(String[]::new);
     }
 
     public synchronized Type parseFieldSignature(ClassFile classFile, Field field) {
@@ -432,7 +445,7 @@ public class TypeMaker {
     }
 
     private void populateDeclaredExceptions(String[] exceptionTypeNames, MethodTypes methodTypes) {
-        if (exceptionTypeNames == null) {
+        if (exceptionTypeNames == null || exceptionTypeNames.length == 0) {
             return;
         }
         if (exceptionTypeNames.length == 1) {

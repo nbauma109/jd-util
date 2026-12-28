@@ -152,6 +152,13 @@ public class TypeMakerTest extends TestCase {
     }
 
     @Test
+    public void testDeclaredExceptionsKeepInternalNames() {
+        MethodTypes methodTypes = typeMaker.makeMethodTypes(StringConstants.JAVA_LANG_THREAD, "sleep", "(J)V");
+
+        assertEquals("java/lang/InterruptedException", ((ObjectType) methodTypes.getExceptionTypes()).getInternalName());
+    }
+
+    @Test
     public void testOuterClass() throws Exception {
         InputStream is = this.getClass().getResourceAsStream("/zip/data-java-jdk-1.7.0.zip");
         TypeMaker typeMaker = new TypeMaker(new ZipLoader(is));
