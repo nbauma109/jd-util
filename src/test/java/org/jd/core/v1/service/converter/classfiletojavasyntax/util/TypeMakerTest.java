@@ -43,8 +43,6 @@ import org.junit.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.DataInput;
-import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -118,13 +116,11 @@ public class TypeMakerTest extends TestCase {
     private void assertInvalidClassReference(int superIndex, int nameIndex, int interfaceIndex)
             throws Exception {
         byte[] classFile = classHeader(superIndex, nameIndex, interfaceIndex);
-        Method method = TypeMaker.class.getDeclaredMethod("loadClassFile", String.class, DataInput.class);
+        Method method = TypeMaker.class.getDeclaredMethod("parseClass", String.class, byte[].class);
         method.setAccessible(true);
-        try (DataInputStream reader = new DataInputStream(new ByteArrayInputStream(classFile))) {
-            InvocationTargetException exception = assertThrows(InvocationTargetException.class,
-                    () -> method.invoke(typeMaker, "example/InvalidClass", reader));
-            assertTrue(exception.getCause() instanceof ClassFormatException);
-        }
+        InvocationTargetException exception = assertThrows(InvocationTargetException.class,
+                () -> method.invoke(typeMaker, "example/InvalidClass", classFile));
+        assertTrue(exception.getCause() instanceof ClassFormatException);
     }
 
     private static byte[] classHeader(int superIndex, int nameIndex, int interfaceIndex) throws Exception {
@@ -147,6 +143,10 @@ public class TypeMakerTest extends TestCase {
                 output.writeShort(1);
                 output.writeShort(interfaceIndex);
             }
+            // No fields, methods or attributes
+            output.writeShort(0);
+            output.writeShort(0);
+            output.writeShort(0);
         }
         return bytes.toByteArray();
     }

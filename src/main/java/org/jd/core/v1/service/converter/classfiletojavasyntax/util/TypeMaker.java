@@ -7,10 +7,13 @@
 package org.jd.core.v1.service.converter.classfiletojavasyntax.util;
 
 import org.apache.bcel.Const;
-import org.apache.bcel.classfile.ClassFormatException;
+import org.apache.bcel.classfile.ClassParser;
+import org.apache.bcel.classfile.ConstantPool;
 import org.apache.bcel.classfile.ExceptionTable;
 import org.apache.bcel.classfile.Field;
-import org.apache.bcel.classfile.FieldOrMethod;
+import org.apache.bcel.classfile.InnerClass;
+import org.apache.bcel.classfile.InnerClasses;
+import org.apache.bcel.classfile.JavaClass;
 import org.apache.bcel.classfile.Method;
 import org.apache.bcel.classfile.Signature;
 import org.apache.commons.lang3.Validate;
@@ -41,44 +44,21 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.visitor.BindTypesT
 import org.jd.core.v1.util.StringConstants;
 
 import java.io.ByteArrayInputStream;
-import java.io.DataInput;
-import java.io.DataInputStream;
 import java.io.IOException;
 import java.lang.annotation.Annotation;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Stream;
 
 import static org.apache.bcel.Const.CONSTANT_Class;
-import static org.apache.bcel.Const.CONSTANT_Double;
-import static org.apache.bcel.Const.CONSTANT_Dynamic;
-import static org.apache.bcel.Const.CONSTANT_Fieldref;
-import static org.apache.bcel.Const.CONSTANT_Float;
-import static org.apache.bcel.Const.CONSTANT_Integer;
-import static org.apache.bcel.Const.CONSTANT_InterfaceMethodref;
-import static org.apache.bcel.Const.CONSTANT_InvokeDynamic;
-import static org.apache.bcel.Const.CONSTANT_Long;
-import static org.apache.bcel.Const.CONSTANT_MethodHandle;
-import static org.apache.bcel.Const.CONSTANT_MethodType;
-import static org.apache.bcel.Const.CONSTANT_Methodref;
-import static org.apache.bcel.Const.CONSTANT_Module;
-import static org.apache.bcel.Const.CONSTANT_NameAndType;
-import static org.apache.bcel.Const.CONSTANT_Package;
-import static org.apache.bcel.Const.CONSTANT_String;
-import static org.apache.bcel.Const.CONSTANT_Utf8;
 import static org.jd.core.v1.model.javasyntax.type.ObjectType.TYPE_OBJECT;
 import static org.jd.core.v1.model.javasyntax.type.ObjectType.TYPE_UNDEFINED_OBJECT;
-
-import jd.core.CoreConstants;
 
 /**
  * https://jcp.org/aboutJava/communityprocess/maintenance/jsr924/JVMS-SE5.0-Ch4-ClassFile.pdf
@@ -287,52 +267,34 @@ public class TypeMaker {
     }
 
     private MethodTypes parseMethodSignature(String internalTypeName, Method method, String key) {
-        Signature attributeSignature = getSignature(method);
-        String[] exceptionTypeNames = getExceptionTypeNames(method).orElse(null);
-        MethodTypes methodTypes;
-        if (attributeSignature == null) {
-            methodTypes = parseMethodSignature(internalTypeName, method.getName(), method.getSignature(), exceptionTypeNames);
-        } else {
-            methodTypes = parseMethodSignature(internalTypeName, method.getName(), method.getSignature(), attributeSignature.getSignature(), exceptionTypeNames);
-        }
-
-        // Keep the access flags: without ACC_VARARGS a call of this method prints its arguments as 'new T[] { a, b }'
-        methodTypes = methodTypes.withAccessFlags(method.getAccessFlags());
+        MethodTypes methodTypes = readMethodTypes(internalTypeName, method);
         cache.internalTypeNameMethodNameDescriptorToMethodTypes.put(key, methodTypes);
 
         return methodTypes;
     }
 
-    private static Optional<String[]> getExceptionTypeNames(Method method) {
-        if (method != null) {
-            ExceptionTable attributeExceptions = method.getExceptionTable();
+    private MethodTypes readMethodTypes(String internalTypeName, Method method) {
+        ExceptionTable exceptionTable = method.getExceptionTable();
+        String[] exceptionTypeNames = exceptionTable == null || exceptionTable.getNumberOfExceptions() == 0 ? null : exceptionTable.getExceptionNames();
+        MethodTypes methodTypes = parseMethodSignature(internalTypeName, method.getName(), method.getSignature(), method.getGenericSignature(), exceptionTypeNames);
 
-            if (attributeExceptions != null) {
-                int[] exceptionIndexTable = attributeExceptions.getExceptionIndexTable();
-                String[] exceptionNames = new String[exceptionIndexTable.length];
-                for (int i = 0; i < exceptionNames.length; i++) {
-                    exceptionNames[i] = attributeExceptions.getConstantPool().getConstantString(exceptionIndexTable[i], CONSTANT_Class);
-                }
-                return Optional.of(exceptionNames);
-            }
-        }
-
-        return Optional.empty();
+        // Keep the access flags: without ACC_VARARGS a call of this method prints its arguments as 'new T[] { a, b }'.
+        // Methods with the same signature share one cached MethodTypes: copy it before setting the flags.
+        return methodTypes.withAccessFlags(method.getAccessFlags());
     }
 
     public synchronized Type parseFieldSignature(ClassFile classFile, Field field) {
         String key = classFile.getInternalTypeName() + ':' + field.getName();
-        Signature attributeSignature = getSignature(field);
-        String signature = attributeSignature == null ? field.getSignature() : attributeSignature.getSignature();
-        Type type = makeFromSignature(signature);
+        Type type = makeFieldSignatureType(field);
 
         putInternalTypeNameFieldNameToType(key, type);
 
         return type;
     }
 
-    private static Signature getSignature(FieldOrMethod fm) {
-        return (Signature) Stream.of(fm.getAttributes()).filter(Signature.class::isInstance).findAny().orElse(null);
+    private Type makeFieldSignatureType(Field field) {
+        String signature = field.getGenericSignature();
+        return makeFromSignature(signature == null ? field.getSignature() : signature);
     }
 
     public synchronized Type makeFromSignature(String signature) {
@@ -1168,45 +1130,18 @@ public class TypeMaker {
             return null;
         }
 
-        try (DataInputStream reader = new DataInputStream(new ByteArrayInputStream(data))) {
-            Object[] constants = loadClassFile(internalTypeName, reader);
+        Signature attributeSignature = parseClass(internalTypeName, data).getAttribute(Const.ATTR_SIGNATURE);
+        TypeTypes typeTypes = new TypeTypes();
 
-            // Skip fields
-            skipMembers(reader);
+        typeTypes.setThisType(makeFromInternalTypeName(internalTypeName));
 
-            // Skip methods
-            skipMembers(reader);
-
-            // Load attributes
-            String signature = null;
-            int count = reader.readUnsignedShort();
-
-            int attributeNameIndex;
-            int attributeLength;
-            for (int j=0; j<count; j++) {
-                attributeNameIndex = reader.readUnsignedShort();
-                attributeLength = reader.readInt();
-
-                if (StringConstants.SIGNATURE_ATTRIBUTE_NAME.equals(constants[attributeNameIndex])) {
-                    signature = (String)constants[reader.readUnsignedShort()];
-                    break;
-                }
-                reader.skipBytes(attributeLength);
-            }
-
-            String[] superClassAndInterfaceNames = cache.hierarchy.get(internalTypeName);
-            TypeTypes typeTypes = new TypeTypes();
-
-            typeTypes.setThisType(makeFromInternalTypeName(internalTypeName));
-
-            if (signature == null) {
-                populateRawHierarchyTypes(superClassAndInterfaceNames, typeTypes);
-            } else {
-                populateClassSignatureTypes(signature, typeTypes);
-            }
-
-            return typeTypes;
+        if (attributeSignature == null) {
+            populateRawHierarchyTypes(cache.hierarchy.get(internalTypeName), typeTypes);
+        } else {
+            populateClassSignatureTypes(attributeSignature.getSignature(), typeTypes);
         }
+
+        return typeTypes;
     }
 
     private void populateRawHierarchyTypes(String[] superClassAndInterfaceNames, TypeTypes typeTypes) {
@@ -1433,73 +1368,54 @@ public class TypeMaker {
 
     private ObjectType loadType(String internalTypeName, byte[] data) throws IOException {
 
-        try (DataInputStream reader = new DataInputStream(new ByteArrayInputStream(data))) {
-            Object[] constants = loadClassFile(internalTypeName, reader);
-
-            // Skip fields
-            skipMembers(reader);
-
-            // Skip methods
-            skipMembers(reader);
-
-            Set<String> innerTypeNames = new HashSet<>();
-            String outerTypeName = readOuterTypeName(reader, constants, internalTypeName, innerTypeNames);
-            ObjectType outerObjectType = null;
-            if (outerTypeName != null) {
-                outerObjectType = loadType(outerTypeName);
-            }
-
-            if (outerObjectType == null) {
-                int lastSlash = internalTypeName.lastIndexOf('/');
-                String qualifiedName = internalTypeName.replace('/', '.');
-                String name = qualifiedName.substring(lastSlash + 1);
-
-                return new ObjectType(internalTypeName, qualifiedName, name, innerTypeNames);
-            }
-            int index;
-
-            if (outerTypeName != null && internalTypeName.length() > outerTypeName.length() + 1) {
-                index = outerTypeName.length();
-            } else {
-                index = internalTypeName.lastIndexOf('$');
-            }
-
-            String innerName = internalTypeName.substring(index + 1);
-
-            if (Character.isDigit(innerName.charAt(0))) {
-                return new InnerObjectType(internalTypeName, null, extractLocalClassName(innerName), innerTypeNames, outerObjectType);
-            }
-            String qualifiedName = outerObjectType.getQualifiedName() + '.' + innerName;
-            return new InnerObjectType(internalTypeName, qualifiedName, innerName, innerTypeNames, outerObjectType);
+        JavaClass javaClass = parseClass(internalTypeName, data);
+        Set<String> innerTypeNames = new HashSet<>();
+        String outerTypeName = readOuterTypeName(javaClass, internalTypeName, innerTypeNames);
+        ObjectType outerObjectType = null;
+        if (outerTypeName != null) {
+            outerObjectType = loadType(outerTypeName);
         }
+
+        if (outerObjectType == null) {
+            int lastSlash = internalTypeName.lastIndexOf('/');
+            String qualifiedName = internalTypeName.replace('/', '.');
+            String name = qualifiedName.substring(lastSlash + 1);
+
+            return new ObjectType(internalTypeName, qualifiedName, name, innerTypeNames);
+        }
+        int index;
+
+        if (outerTypeName != null && internalTypeName.length() > outerTypeName.length() + 1) {
+            index = outerTypeName.length();
+        } else {
+            index = internalTypeName.lastIndexOf('$');
+        }
+
+        String innerName = internalTypeName.substring(index + 1);
+
+        if (Character.isDigit(innerName.charAt(0))) {
+            return new InnerObjectType(internalTypeName, null, extractLocalClassName(innerName), innerTypeNames, outerObjectType);
+        }
+        String qualifiedName = outerObjectType.getQualifiedName() + '.' + innerName;
+        return new InnerObjectType(internalTypeName, qualifiedName, innerName, innerTypeNames, outerObjectType);
     }
 
-    private static String readOuterTypeName(DataInput reader, Object[] constants, String internalTypeName,
-            Set<String> innerTypeNames) throws IOException {
-        int count = reader.readUnsignedShort();
-        for (int i = 0; i < count; i++) {
-            int attributeNameIndex = reader.readUnsignedShort();
-            int attributeLength = reader.readInt();
-            if ("InnerClasses".equals(constants[attributeNameIndex])) {
-                return readInnerClasses(reader, constants, internalTypeName, innerTypeNames);
-            }
-            reader.skipBytes(attributeLength);
+    /**
+     * @return the name of the class which declares this one, or null for a top level class; the names
+     *         of the inner classes listed up to this class are added to 'innerTypeNames'
+     */
+    private static String readOuterTypeName(JavaClass javaClass, String internalTypeName, Set<String> innerTypeNames) {
+        InnerClasses innerClasses = javaClass.getAttribute(Const.ATTR_INNER_CLASSES);
+        if (innerClasses == null) {
+            return null;
         }
-        return null;
-    }
-
-    private static String readInnerClasses(DataInput reader, Object[] constants, String internalTypeName,
-            Set<String> innerTypeNames) throws IOException {
-        int innerClassesCount = reader.readUnsignedShort();
-        for (int j = 0; j < innerClassesCount; j++) {
-            int innerTypeIndex = reader.readUnsignedShort();
-            int outerTypeIndex = reader.readUnsignedShort();
-            reader.skipBytes(2 * 2);
-            String innerTypeName = (String) constants[(Integer) constants[innerTypeIndex]];
+        ConstantPool constantPool = javaClass.getConstantPool();
+        for (InnerClass innerClass : innerClasses.getInnerClasses()) {
+            String innerTypeName = constantPool.getConstantString(innerClass.getInnerClassIndex(), CONSTANT_Class);
             innerTypeNames.add(innerTypeName);
             if (innerTypeName.equals(internalTypeName)) {
-                if (outerTypeIndex != 0) {
-                    return (String) constants[(Integer) constants[outerTypeIndex]];
+                if (innerClass.getOuterClassIndex() != 0) {
+                    return constantPool.getConstantString(innerClass.getOuterClassIndex(), CONSTANT_Class);
                 }
                 int lastDollar = internalTypeName.lastIndexOf('$');
                 if (lastDollar != -1) {
@@ -1530,103 +1446,21 @@ public class TypeMaker {
 
     private void loadFieldsAndMethods(String internalTypeName, byte[] data) throws IOException {
         if (data != null) {
-            try (DataInputStream reader = new DataInputStream(new ByteArrayInputStream(data))) {
-                Object[] constants = loadClassFile(internalTypeName, reader);
-                loadFields(internalTypeName, reader, constants);
-                loadMethods(internalTypeName, reader, constants);
+            JavaClass javaClass = parseClass(internalTypeName, data);
+            for (Field field : javaClass.getFields()) {
+                putInternalTypeNameFieldNameToType(internalTypeName + ':' + field.getName(), makeFieldSignatureType(field));
+            }
+            for (Method method : javaClass.getMethods()) {
+                MethodTypes methodTypes = readMethodTypes(internalTypeName, method);
+                if (!method.isSynthetic()) {
+                    registerMethodTypes(internalTypeName, method.getName(), method.getSignature(), method.getAccessFlags(), methodTypes);
+                }
             }
         }
-    }
-
-    private void loadFields(String internalTypeName, DataInput reader, Object[] constants) throws IOException {
-        int count = reader.readUnsignedShort();
-        for (int i = 0; i < count; i++) {
-            reader.skipBytes(2);
-            String name = (String) constants[reader.readUnsignedShort()];
-            String descriptor = (String) constants[reader.readUnsignedShort()];
-            String signature = readFieldSignature(reader, constants);
-            String key = internalTypeName + ':' + name;
-            putInternalTypeNameFieldNameToType(key, makeFromSignature(Optional.ofNullable(signature).orElse(descriptor)));
-        }
-    }
-
-    private static String readFieldSignature(DataInput reader, Object[] constants) throws IOException {
-        String signature = null;
-        int attributeCount = reader.readUnsignedShort();
-        for (int j = 0; j < attributeCount; j++) {
-            int attributeNameIndex = reader.readUnsignedShort();
-            int attributeLength = reader.readInt();
-            if (StringConstants.SIGNATURE_ATTRIBUTE_NAME.equals(constants[attributeNameIndex])) {
-                signature = (String) constants[reader.readUnsignedShort()];
-            } else {
-                reader.skipBytes(attributeLength);
-            }
-        }
-        return signature;
-    }
-
-    private void loadMethods(String internalTypeName, DataInput reader, Object[] constants) throws IOException {
-        int count = reader.readUnsignedShort();
-        for (int i = 0; i < count; i++) {
-            loadMethod(internalTypeName, reader, constants);
-        }
-    }
-
-    private void loadMethod(String internalTypeName, DataInput reader, Object[] constants) throws IOException {
-        int accessFlags = reader.readUnsignedShort();
-        String name = (String) constants[reader.readUnsignedShort()];
-        String descriptor = (String) constants[reader.readUnsignedShort()];
-        MethodAttributes attributes = readMethodAttributes(reader, constants);
-        MethodTypes methodTypes = parseMethodSignature(internalTypeName, name, descriptor,
-                attributes.signature(), Optional.ofNullable(attributes.exceptionTypeNames()).map(names -> names.toArray(String[]::new)).orElse(null));
-        // Methods with the same signature share one cached MethodTypes: copy it before setting the flags.
-        methodTypes = methodTypes.withAccessFlags(accessFlags);
-        if ((accessFlags & Const.ACC_SYNTHETIC) == 0) {
-            registerMethodTypes(internalTypeName, name, descriptor, accessFlags, methodTypes);
-        }
-    }
-
-    private static MethodAttributes readMethodAttributes(DataInput reader, Object[] constants) throws IOException {
-        String signature = null;
-        List<String> exceptionTypeNames = null;
-        int attributeCount = reader.readUnsignedShort();
-        for (int j = 0; j < attributeCount; j++) {
-            int attributeNameIndex = reader.readUnsignedShort();
-            int attributeLength = reader.readInt();
-            String name = (String) constants[attributeNameIndex];
-            switch (name) {
-                case StringConstants.SIGNATURE_ATTRIBUTE_NAME:
-                    signature = (String) constants[reader.readUnsignedShort()];
-                    break;
-                case "Exceptions":
-                    List<String> names = readExceptionTypeNames(reader, constants);
-                    if (!names.isEmpty()) {
-                        exceptionTypeNames = names;
-                    }
-                    break;
-                default:
-                    reader.skipBytes(attributeLength);
-                    break;
-            }
-        }
-        return new MethodAttributes(signature, exceptionTypeNames);
-    }
-
-    private static List<String> readExceptionTypeNames(DataInput reader, Object[] constants) throws IOException {
-        int exceptionCount = reader.readUnsignedShort();
-        List<String> exceptionTypeNames = new ArrayList<>(exceptionCount);
-        for (int k = 0; k < exceptionCount; k++) {
-            int exceptionClassIndex = reader.readUnsignedShort();
-            exceptionTypeNames.add((String) constants[(Integer) constants[exceptionClassIndex]]);
-        }
-        return exceptionTypeNames;
     }
 
     /** The result of a class lookup, which is cached even when the class is not found */
     private record CachedTypeTypes(TypeTypes typeTypes) {
-    }
-
-    private record MethodAttributes(String signature, List<String> exceptionTypeNames) {
     }
 
     private void registerMethodTypes(String internalTypeName, String name, String descriptor, int accessFlags, MethodTypes methodTypes) {
@@ -1655,109 +1489,25 @@ public class TypeMaker {
         }
     }
 
-    private Object[] loadClassFile(String internalTypeName, DataInput reader) throws IOException {
-        int magic = reader.readInt();
+    /** Parses a class and records its super class and interfaces */
+    private JavaClass parseClass(String internalTypeName, byte[] data) throws IOException {
+        JavaClass javaClass = new ClassParser(new ByteArrayInputStream(data), internalTypeName).parse();
+        ConstantPool constantPool = javaClass.getConstantPool();
+        int superClassIndex = javaClass.getSuperclassNameIndex();
+        int[] interfaceIndices = javaClass.getInterfaceIndices();
+        String[] superClassAndInterfaceNames = new String[interfaceIndices.length + 1];
 
-        if (magic != CoreConstants.JAVA_MAGIC_NUMBER) {
-            throw new ClassFormatException("Invalid CLASS file");
+        if (superClassIndex != 0) {
+            superClassAndInterfaceNames[0] = constantPool.getConstantString(superClassIndex, CONSTANT_Class);
         }
 
-        // Skip 'minorVersion', 'majorVersion'
-        reader.skipBytes(2 * 2);
-
-        Object[] constants = loadConstants(reader);
-
-        // Skip 'accessFlags' & 'thisClassIndex'
-        reader.skipBytes(2 * 2);
-
-        // Load super class name
-        int superClassIndex = reader.readUnsignedShort();
-        String superClassName;
-
-        if (superClassIndex == 0) {
-            superClassName = null;
-        } else {
-            superClassName = readConstantClassName(constants, superClassIndex);
-        }
-
-        // Load interface names
-        int count = reader.readUnsignedShort();
-        String[] superClassAndInterfaceNames = new String[count + 1];
-
-        superClassAndInterfaceNames[0] = superClassName;
-
-        for (int i = 1; i <= count; i++) {
-            superClassAndInterfaceNames[i] = readConstantClassName(constants, reader.readUnsignedShort());
+        for (int i = 0; i < interfaceIndices.length; i++) {
+            superClassAndInterfaceNames[i + 1] = constantPool.getConstantString(interfaceIndices[i], CONSTANT_Class);
         }
 
         cache.hierarchy.put(internalTypeName, superClassAndInterfaceNames);
 
-        return constants;
-    }
-
-    private static String readConstantClassName(Object[] constants, int index) {
-        if (index <= 0 || index >= constants.length || !(constants[index] instanceof Integer nameIndex)) {
-            throw new ClassFormatException("Invalid class constant pool index: " + index);
-        }
-        if (nameIndex <= 0 || nameIndex >= constants.length
-                || !(constants[nameIndex] instanceof String name)) {
-            throw new ClassFormatException("Invalid class name constant pool index: " + nameIndex);
-        }
-        return name;
-    }
-
-    private static void skipMembers(DataInput reader) throws IOException {
-        int count = reader.readUnsignedShort();
-        for (int i = 0; i < count; i++) {
-            // skip 'accessFlags', 'nameIndex', 'descriptorIndex'
-            reader.skipBytes(3 * 2);
-            skipAttributes(reader);
-        }
-    }
-
-    private static Object[] loadConstants(DataInput reader) throws IOException {
-        int count = reader.readUnsignedShort();
-
-        if (count == 0) {
-            throw new ClassFormatException("Zero-length constant pool");
-        }
-
-        Object[] constants = new Object[count];
-
-        int tag;
-        int i = 1;
-        while (i < count) {
-            tag = reader.readByte();
-            switch (tag) {
-                case CONSTANT_Utf8 -> constants[i] = reader.readUTF();
-                case CONSTANT_Class -> constants[i] = Integer.valueOf(reader.readUnsignedShort());
-                case CONSTANT_String, CONSTANT_MethodType, CONSTANT_Module, CONSTANT_Package -> reader.skipBytes(2);
-                case CONSTANT_MethodHandle -> reader.skipBytes(3);
-                case CONSTANT_Integer, CONSTANT_Float, CONSTANT_Fieldref, CONSTANT_Methodref, CONSTANT_InterfaceMethodref, CONSTANT_NameAndType, CONSTANT_Dynamic, CONSTANT_InvokeDynamic -> reader.skipBytes(4);
-                case CONSTANT_Long, CONSTANT_Double -> {
-                    reader.skipBytes(8);
-                    i++;
-                }
-                default -> throw new ClassFormatException("Invalid constant pool entry");
-            }
-            i++;
-        }
-
-        return constants;
-    }
-
-    private static void skipAttributes(DataInput reader) throws IOException {
-        int count = reader.readUnsignedShort();
-
-        int attributeLength;
-        for (int i = 0; i < count; i++) {
-            // skip 'attributeNameIndex'
-            reader.skipBytes(2);
-
-            attributeLength = reader.readInt();
-
-            reader.skipBytes(attributeLength);
-        }
+        return javaClass;
     }
 
     static class SignatureReader {
