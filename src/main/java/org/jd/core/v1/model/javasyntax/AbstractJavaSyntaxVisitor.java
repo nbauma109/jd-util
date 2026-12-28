@@ -120,7 +120,10 @@ import org.jd.core.v1.model.javasyntax.type.TypeParameters;
 import org.jd.core.v1.model.javasyntax.type.TypeVisitor;
 import org.jd.core.v1.model.javasyntax.type.Types;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
+import java.util.function.Consumer;
 
 public abstract class AbstractJavaSyntaxVisitor extends AbstractTypeArgumentVisitor implements DeclarationVisitor, ExpressionVisitor, ReferenceVisitor, StatementVisitor, TypeVisitor, TypeParameterVisitor {
 
@@ -301,6 +304,30 @@ public abstract class AbstractJavaSyntaxVisitor extends AbstractTypeArgumentVisi
     public void visit(BinaryOperatorExpression expression) {
         expression.getLeftExpression().accept(this);
         expression.getRightExpression().accept(this);
+    }
+
+    /**
+     * Stack-safe preorder traversal for visitors that only need a callback at each binary node.
+     * The regular visit method retains its recursive dispatch for subclasses that override it
+     * (for example, to perform work after visiting the children).
+     */
+    protected final void visitBinaryOperatorTree(BinaryOperatorExpression expression,
+            Consumer<BinaryOperatorExpression> visitNode) {
+        Deque<Expression> pending = new ArrayDeque<>();
+        visitNode.accept(expression);
+        pending.push(expression.getRightExpression());
+        pending.push(expression.getLeftExpression());
+        while (!pending.isEmpty()) {
+            Expression child = pending.pop();
+            if (child.getClass() == BinaryOperatorExpression.class) {
+                BinaryOperatorExpression binary = (BinaryOperatorExpression) child;
+                visitNode.accept(binary);
+                pending.push(binary.getRightExpression());
+                pending.push(binary.getLeftExpression());
+            } else {
+                child.accept(this);
+            }
+        }
     }
 
     @Override
