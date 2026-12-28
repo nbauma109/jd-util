@@ -44,6 +44,7 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.visitor.BindTypesT
 import org.jd.core.v1.util.StringConstants;
 
 import java.io.ByteArrayInputStream;
+import java.io.DataInputStream;
 import java.io.IOException;
 import java.lang.annotation.Annotation;
 import java.util.Collections;
@@ -1536,7 +1537,12 @@ public class TypeMaker {
 
     /** Parses a class and records its super class and interfaces */
     private ClassData parseClass(String internalTypeName, byte[] data) throws IOException {
-        JavaClass javaClass = new ClassParser(new ByteArrayInputStream(data), internalTypeName).parse();
+        JavaClass javaClass;
+
+        // BCEL buffers any other stream in 8 KB of its own, for bytes which are already in memory
+        try (DataInputStream reader = new DataInputStream(new ByteArrayInputStream(data))) {
+            javaClass = new ClassParser(reader, internalTypeName).parse();
+        }
         ConstantPool constantPool = javaClass.getConstantPool();
         int superClassIndex = javaClass.getSuperclassNameIndex();
         int[] interfaceIndices = javaClass.getInterfaceIndices();
