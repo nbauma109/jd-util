@@ -7,6 +7,11 @@
 
 package org.jd.core.v1.service.converter.classfiletojavasyntax.util;
 
+import org.jd.core.v1.api.loader.Loader;
+import org.apache.bcel.generic.ConstantPoolGen;
+import org.apache.bcel.generic.ClassGen;
+import org.apache.bcel.classfile.InnerClasses;
+import org.apache.bcel.classfile.InnerClass;
 import org.apache.bcel.Const;
 import org.apache.bcel.classfile.ClassFormatException;
 import org.apache.commons.collections4.bidimap.AbstractDualBidiMap;
@@ -43,8 +48,6 @@ import org.junit.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.DataInput;
-import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -118,13 +121,11 @@ public class TypeMakerTest extends TestCase {
     private void assertInvalidClassReference(int superIndex, int nameIndex, int interfaceIndex)
             throws Exception {
         byte[] classFile = classHeader(superIndex, nameIndex, interfaceIndex);
-        Method method = TypeMaker.class.getDeclaredMethod("loadClassFile", String.class, DataInput.class);
+        Method method = TypeMaker.class.getDeclaredMethod("parseClass", String.class, byte[].class);
         method.setAccessible(true);
-        try (DataInputStream reader = new DataInputStream(new ByteArrayInputStream(classFile))) {
-            InvocationTargetException exception = assertThrows(InvocationTargetException.class,
-                    () -> method.invoke(typeMaker, "example/InvalidClass", reader));
-            assertTrue(exception.getCause() instanceof ClassFormatException);
-        }
+        InvocationTargetException exception = assertThrows(InvocationTargetException.class,
+                () -> method.invoke(typeMaker, "example/InvalidClass", classFile));
+        assertTrue(exception.getCause() instanceof ClassFormatException);
     }
 
     private static byte[] classHeader(int superIndex, int nameIndex, int interfaceIndex) throws Exception {
@@ -147,8 +148,56 @@ public class TypeMakerTest extends TestCase {
                 output.writeShort(1);
                 output.writeShort(interfaceIndex);
             }
+            // No fields, methods or attributes
+            output.writeShort(0);
+            output.writeShort(0);
+            output.writeShort(0);
         }
         return bytes.toByteArray();
+    }
+
+    @Test
+    public void testDeclaredExceptionsKeepInternalNames() {
+        MethodTypes methodTypes = typeMaker.makeMethodTypes(StringConstants.JAVA_LANG_THREAD, "sleep", "(J)V");
+
+        assertEquals("java/lang/InterruptedException", ((ObjectType) methodTypes.getExceptionTypes()).getInternalName());
+    }
+
+    @Test
+    public void testLoaderWithoutClassData() {
+        TypeMaker maker = new TypeMaker(loaderOf("example/Empty", null));
+
+        assertEquals("example.Empty", maker.makeFromInternalTypeName("example/Empty").getQualifiedName());
+        assertNull(maker.makeTypeTypes("example/Empty"));
+        assertTrue(maker.loadFieldsAndMethods("example/Empty"));
+    }
+
+    @Test
+    public void testOuterNameLongerThanInnerName() {
+        ClassGen classGen = new ClassGen("example.A$B", "java.lang.Object", "A.java", Const.ACC_PUBLIC, null);
+        ConstantPoolGen constantPool = classGen.getConstantPool();
+        InnerClass innerClass = new InnerClass(constantPool.addClass("example.A$B"),
+                constantPool.addClass("java.lang.Object"), constantPool.addUtf8("B"), Const.ACC_PUBLIC);
+        classGen.addAttribute(new InnerClasses(constantPool.addUtf8("InnerClasses"), 10, new InnerClass[] {innerClass},
+                constantPool.getConstantPool()));
+        TypeMaker maker = new TypeMaker(loaderOf("example/A$B", classGen.getJavaClass().getBytes()));
+
+        assertEquals("B", maker.makeFromInternalTypeName("example/A$B").getName());
+    }
+
+    /** A loader of a single class */
+    private static Loader loaderOf(String internalTypeName, byte[] data) {
+        return new Loader() {
+            @Override
+            public boolean canLoad(String name) {
+                return internalTypeName.equals(name);
+            }
+
+            @Override
+            public byte[] load(String name) {
+                return data;
+            }
+        };
     }
 
     @Test
