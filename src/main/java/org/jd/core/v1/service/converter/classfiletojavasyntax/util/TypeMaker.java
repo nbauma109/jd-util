@@ -50,12 +50,14 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static org.apache.bcel.Const.CONSTANT_Class;
 import static org.jd.core.v1.model.javasyntax.type.ObjectType.TYPE_OBJECT;
@@ -111,6 +113,7 @@ public class TypeMaker {
         private final Map<String, Set<BaseType>> internalTypeNameMethodNameParameterCountToParameterTypes = new ConcurrentHashMap<>(1024);
         private final Map<String, MethodTypes> internalTypeNameMethodNameDescriptorToMethodTypes = new ConcurrentHashMap<>(1024);
         private final Map<String, String[]> hierarchy = new ConcurrentHashMap<>(1024);
+        private final Map<String, ClassData> classData = new ConcurrentHashMap<>(1024);
 
         private LoaderCache() {
             signatureToType.put("B", PrimitiveType.TYPE_BYTE);
@@ -268,46 +271,43 @@ public class TypeMaker {
     }
 
     private MethodTypes parseMethodSignature(String internalTypeName, Method method, String key) {
-        MethodTypes methodTypes = readMethodTypes(internalTypeName, method);
+        MethodTypes methodTypes = readMethodTypes(internalTypeName, methodData(method));
         cache.internalTypeNameMethodNameDescriptorToMethodTypes.put(key, methodTypes);
 
         return methodTypes;
     }
 
-    private MethodTypes readMethodTypes(String internalTypeName, Method method) {
-        String[] exceptionTypeNames = getExceptionTypeNames(method);
-        MethodTypes methodTypes = parseMethodSignature(internalTypeName, method.getName(), method.getSignature(), method.getGenericSignature(), exceptionTypeNames);
+    private MethodTypes readMethodTypes(String internalTypeName, MethodData method) {
+        String[] exceptionTypeNames = method.exceptionTypeNames().toArray(String[]::new);
+        MethodTypes methodTypes = parseMethodSignature(internalTypeName, method.name(), method.descriptor(), method.genericSignature(), exceptionTypeNames);
 
         // Keep the access flags: without ACC_VARARGS a call of this method prints its arguments as 'new T[] { a, b }'.
         // Methods with the same signature share one cached MethodTypes: copy it before setting the flags.
-        return methodTypes.withAccessFlags(method.getAccessFlags());
+        return methodTypes.withAccessFlags(method.accessFlags());
     }
 
-    /** @return the internal names of the declared exceptions, which BCEL's 'getExceptionNames()' gives with dots */
-    private static String[] getExceptionTypeNames(Method method) {
+    private static MethodData methodData(Method method) {
         ExceptionTable exceptionTable = method.getExceptionTable();
-
-        if (exceptionTable == null || exceptionTable.getNumberOfExceptions() == 0) {
-            return new String[0];
-        }
-
-        return IntStream.of(exceptionTable.getExceptionIndexTable())
+        // Read the constant pool, as BCEL's 'getExceptionNames()' gives the names with dots
+        List<String> exceptionTypeNames = exceptionTable == null ? List.of() : IntStream.of(exceptionTable.getExceptionIndexTable())
                 .mapToObj(index -> exceptionTable.getConstantPool().getConstantString(index, CONSTANT_Class))
-                .toArray(String[]::new);
+                .toList();
+
+        return new MethodData(method.getName(), method.getSignature(), method.getGenericSignature(), method.getAccessFlags(), exceptionTypeNames);
+    }
+
+    private static FieldData fieldData(Field field) {
+        String signature = field.getGenericSignature();
+        return new FieldData(field.getName(), signature == null ? field.getSignature() : signature);
     }
 
     public synchronized Type parseFieldSignature(ClassFile classFile, Field field) {
         String key = classFile.getInternalTypeName() + ':' + field.getName();
-        Type type = makeFieldSignatureType(field);
+        Type type = makeFromSignature(fieldData(field).signature());
 
         putInternalTypeNameFieldNameToType(key, type);
 
         return type;
-    }
-
-    private Type makeFieldSignatureType(Field field) {
-        String signature = field.getGenericSignature();
-        return makeFromSignature(signature == null ? field.getSignature() : signature);
     }
 
     public synchronized Type makeFromSignature(String signature) {
@@ -1126,9 +1126,9 @@ public class TypeMaker {
 
         try {
             if (loader.canLoad(internalTypeName)) {
-                typeTypes = makeTypeTypes(internalTypeName, loader.load(internalTypeName));
+                typeTypes = makeTypeTypes(internalTypeName, loader);
             } else if (classPathLoader.canLoad(internalTypeName)) {
-                typeTypes = makeTypeTypes(internalTypeName, classPathLoader.load(internalTypeName));
+                typeTypes = makeTypeTypes(internalTypeName, classPathLoader);
             }
             cache.internalTypeNameToTypeTypes.put(internalTypeName, new CachedTypeTypes(typeTypes));
         } catch (Exception e) {
@@ -1138,20 +1138,21 @@ public class TypeMaker {
         return typeTypes;
     }
 
-    private TypeTypes makeTypeTypes(String internalTypeName, byte[] data) throws IOException {
-        if (data == null) {
+    private TypeTypes makeTypeTypes(String internalTypeName, Loader source) throws IOException {
+        ClassData classData = readClass(internalTypeName, source);
+
+        if (classData == null) {
             return null;
         }
 
-        Signature attributeSignature = parseClass(internalTypeName, data).getAttribute(Const.ATTR_SIGNATURE);
         TypeTypes typeTypes = new TypeTypes();
 
         typeTypes.setThisType(makeFromInternalTypeName(internalTypeName));
 
-        if (attributeSignature == null) {
+        if (classData.signature() == null) {
             populateRawHierarchyTypes(cache.hierarchy.get(internalTypeName), typeTypes);
         } else {
-            populateClassSignatureTypes(attributeSignature.getSignature(), typeTypes);
+            populateClassSignatureTypes(classData.signature(), typeTypes);
         }
 
         return typeTypes;
@@ -1366,9 +1367,9 @@ public class TypeMaker {
         if (ot == null) {
             try {
                 if (loader.canLoad(internalTypeName)) {
-                    ot = loadType(internalTypeName, loader.load(internalTypeName));
+                    ot = loadType(internalTypeName, loader);
                 } else if (classPathLoader.canLoad(internalTypeName)) {
-                    ot = loadType(internalTypeName, classPathLoader.load(internalTypeName));
+                    ot = loadType(internalTypeName, classPathLoader);
                 }
                 cache.internalTypeNameToObjectType.put(internalTypeName, Optional.ofNullable(ot).orElse(TYPE_UNDEFINED_OBJECT));
             } catch (Exception e) {
@@ -1379,11 +1380,15 @@ public class TypeMaker {
         return ot;
     }
 
-    private ObjectType loadType(String internalTypeName, byte[] data) throws IOException {
+    private ObjectType loadType(String internalTypeName, Loader source) throws IOException {
+        ClassData classData = readClass(internalTypeName, source);
 
-        JavaClass javaClass = parseClass(internalTypeName, data);
+        if (classData == null) {
+            return null;
+        }
+
         Set<String> innerTypeNames = new HashSet<>();
-        String outerTypeName = readOuterTypeName(javaClass, internalTypeName, innerTypeNames);
+        String outerTypeName = readOuterTypeName(classData, internalTypeName, innerTypeNames);
         ObjectType outerObjectType = null;
         if (outerTypeName != null) {
             outerObjectType = loadType(outerTypeName);
@@ -1417,18 +1422,13 @@ public class TypeMaker {
      * @return the name of the class which declares this one, or null for a top level class; the names
      *         of the inner classes listed up to this class are added to 'innerTypeNames'
      */
-    private static String readOuterTypeName(JavaClass javaClass, String internalTypeName, Set<String> innerTypeNames) {
-        InnerClasses innerClasses = javaClass.getAttribute(Const.ATTR_INNER_CLASSES);
-        if (innerClasses == null) {
-            return null;
-        }
-        ConstantPool constantPool = javaClass.getConstantPool();
-        for (InnerClass innerClass : innerClasses.getInnerClasses()) {
-            String innerTypeName = constantPool.getConstantString(innerClass.getInnerClassIndex(), CONSTANT_Class);
+    private static String readOuterTypeName(ClassData classData, String internalTypeName, Set<String> innerTypeNames) {
+        for (InnerClassData innerClass : classData.innerClasses()) {
+            String innerTypeName = innerClass.name();
             innerTypeNames.add(innerTypeName);
             if (innerTypeName.equals(internalTypeName)) {
-                if (innerClass.getOuterClassIndex() != 0) {
-                    return constantPool.getConstantString(innerClass.getOuterClassIndex(), CONSTANT_Class);
+                if (innerClass.outerName() != null) {
+                    return innerClass.outerName();
                 }
                 int lastDollar = internalTypeName.lastIndexOf('$');
                 if (lastDollar != -1) {
@@ -1443,11 +1443,11 @@ public class TypeMaker {
     public synchronized boolean loadFieldsAndMethods(String internalTypeName) {
         try {
             if (loader.canLoad(internalTypeName)) {
-                loadFieldsAndMethods(internalTypeName, loader.load(internalTypeName));
+                loadFieldsAndMethods(internalTypeName, loader);
                 return true;
             }
             if (classPathLoader.canLoad(internalTypeName)) {
-                loadFieldsAndMethods(internalTypeName, classPathLoader.load(internalTypeName));
+                loadFieldsAndMethods(internalTypeName, classPathLoader);
                 return true;
             }
         } catch (Exception e) {
@@ -1457,19 +1457,36 @@ public class TypeMaker {
         return false;
     }
 
-    private void loadFieldsAndMethods(String internalTypeName, byte[] data) throws IOException {
-        if (data != null) {
-            JavaClass javaClass = parseClass(internalTypeName, data);
-            for (Field field : javaClass.getFields()) {
-                putInternalTypeNameFieldNameToType(internalTypeName + ':' + field.getName(), makeFieldSignatureType(field));
+    private void loadFieldsAndMethods(String internalTypeName, Loader source) throws IOException {
+        ClassData classData = readClass(internalTypeName, source);
+
+        if (classData != null) {
+            for (FieldData field : classData.fields()) {
+                putInternalTypeNameFieldNameToType(internalTypeName + ':' + field.name(), makeFromSignature(field.signature()));
             }
-            for (Method method : javaClass.getMethods()) {
+            for (MethodData method : classData.methods()) {
                 MethodTypes methodTypes = readMethodTypes(internalTypeName, method);
-                if (!method.isSynthetic()) {
-                    registerMethodTypes(internalTypeName, method.getName(), method.getSignature(), method.getAccessFlags(), methodTypes);
+                if ((method.accessFlags() & Const.ACC_SYNTHETIC) == 0) {
+                    registerMethodTypes(internalTypeName, method.name(), method.descriptor(), method.accessFlags(), methodTypes);
                 }
             }
         }
+    }
+
+    /**
+     * What is needed of a class, which is kept so that the class is parsed only once: BCEL reads the
+     * whole class, including the code of its methods.
+     */
+    private record ClassData(String signature, List<InnerClassData> innerClasses, List<FieldData> fields, List<MethodData> methods) {
+    }
+
+    private record InnerClassData(String name, String outerName) {
+    }
+
+    private record FieldData(String name, String signature) {
+    }
+
+    private record MethodData(String name, String descriptor, String genericSignature, int accessFlags, List<String> exceptionTypeNames) {
     }
 
     /** The result of a class lookup, which is cached even when the class is not found */
@@ -1502,8 +1519,23 @@ public class TypeMaker {
         }
     }
 
+    private ClassData readClass(String internalTypeName, Loader source) throws IOException {
+        ClassData classData = cache.classData.get(internalTypeName);
+
+        if (classData == null) {
+            byte[] data = source.load(internalTypeName);
+
+            if (data != null) {
+                classData = parseClass(internalTypeName, data);
+                cache.classData.put(internalTypeName, classData);
+            }
+        }
+
+        return classData;
+    }
+
     /** Parses a class and records its super class and interfaces */
-    private JavaClass parseClass(String internalTypeName, byte[] data) throws IOException {
+    private ClassData parseClass(String internalTypeName, byte[] data) throws IOException {
         JavaClass javaClass = new ClassParser(new ByteArrayInputStream(data), internalTypeName).parse();
         ConstantPool constantPool = javaClass.getConstantPool();
         int superClassIndex = javaClass.getSuperclassNameIndex();
@@ -1520,7 +1552,21 @@ public class TypeMaker {
 
         cache.hierarchy.put(internalTypeName, superClassAndInterfaceNames);
 
-        return javaClass;
+        Signature signature = javaClass.getAttribute(Const.ATTR_SIGNATURE);
+        InnerClasses innerClasses = javaClass.getAttribute(Const.ATTR_INNER_CLASSES);
+        List<InnerClassData> innerClassData = innerClasses == null ? List.of() : Stream.of(innerClasses.getInnerClasses())
+                .map(innerClass -> innerClassData(constantPool, innerClass))
+                .toList();
+
+        return new ClassData(signature == null ? null : signature.getSignature(), innerClassData,
+                Stream.of(javaClass.getFields()).map(TypeMaker::fieldData).toList(),
+                Stream.of(javaClass.getMethods()).map(TypeMaker::methodData).toList());
+    }
+
+    private static InnerClassData innerClassData(ConstantPool constantPool, InnerClass innerClass) {
+        String name = constantPool.getConstantString(innerClass.getInnerClassIndex(), CONSTANT_Class);
+        String outerName = innerClass.getOuterClassIndex() == 0 ? null : constantPool.getConstantString(innerClass.getOuterClassIndex(), CONSTANT_Class);
+        return new InnerClassData(name, outerName);
     }
 
     static class SignatureReader {
