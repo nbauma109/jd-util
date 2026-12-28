@@ -34,6 +34,7 @@ public class ClassFileReaderTest {
         ClassGen classGen = new ClassGen(NAME.replace('/', '.'), "java.lang.Object",
                 "CachedClass.java", Const.ACC_PUBLIC, new String[0]);
         classGen.setMajor(major);
+        classGen.setMinor(0);
         classGen.addEmptyConstructor(Const.ACC_PUBLIC);
         return classGen.getJavaClass().getBytes();
     }
