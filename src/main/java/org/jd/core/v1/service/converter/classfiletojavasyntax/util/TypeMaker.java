@@ -7,7 +7,6 @@
 package org.jd.core.v1.service.converter.classfiletojavasyntax.util;
 
 import org.apache.bcel.Const;
-import org.apache.bcel.classfile.ClassParser;
 import org.apache.bcel.classfile.ConstantPool;
 import org.apache.bcel.classfile.ExceptionTable;
 import org.apache.bcel.classfile.Field;
@@ -41,10 +40,9 @@ import org.jd.core.v1.model.javasyntax.type.WildcardExtendsTypeArgument;
 import org.jd.core.v1.model.javasyntax.type.WildcardSuperTypeArgument;
 import org.jd.core.v1.model.javasyntax.type.WildcardTypeArgument;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.visitor.BindTypesToTypesVisitor;
+import org.jd.core.v1.service.deserializer.classfile.ClassFileReader;
 import org.jd.core.v1.util.StringConstants;
 
-import java.io.ByteArrayInputStream;
-import java.io.DataInputStream;
 import java.io.IOException;
 import java.lang.annotation.Annotation;
 import java.util.Collections;
@@ -1475,8 +1473,7 @@ public class TypeMaker {
     }
 
     /**
-     * What is needed of a class, which is kept so that the class is parsed only once: BCEL reads the
-     * whole class, including the code of its methods.
+     * Compact metadata used repeatedly during type resolution.
      */
     private record ClassData(String signature, List<InnerClassData> innerClasses, List<FieldData> fields, List<MethodData> methods) {
     }
@@ -1524,10 +1521,10 @@ public class TypeMaker {
         ClassData classData = cache.classData.get(internalTypeName);
 
         if (classData == null) {
-            byte[] data = source.load(internalTypeName);
+            JavaClass javaClass = ClassFileReader.load(source, internalTypeName);
 
-            if (data != null) {
-                classData = parseClass(internalTypeName, data);
+            if (javaClass != null) {
+                classData = parseClass(internalTypeName, javaClass);
                 cache.classData.put(internalTypeName, classData);
             }
         }
@@ -1535,14 +1532,8 @@ public class TypeMaker {
         return classData;
     }
 
-    /** Parses a class and records its super class and interfaces */
-    private ClassData parseClass(String internalTypeName, byte[] data) throws IOException {
-        JavaClass javaClass;
-
-        // BCEL buffers any other stream in 8 KB of its own, for bytes which are already in memory
-        try (DataInputStream reader = new DataInputStream(new ByteArrayInputStream(data))) {
-            javaClass = new ClassParser(reader, internalTypeName).parse();
-        }
+    /** Extracts type metadata and records the super class and interfaces. */
+    private ClassData parseClass(String internalTypeName, JavaClass javaClass) {
         ConstantPool constantPool = javaClass.getConstantPool();
         int superClassIndex = javaClass.getSuperclassNameIndex();
         int[] interfaceIndices = javaClass.getInterfaceIndices();
@@ -1900,3 +1891,4 @@ public class TypeMaker {
         }
     }
 }
+

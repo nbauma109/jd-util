@@ -121,10 +121,21 @@ public class TypeMakerTest extends TestCase {
     private void assertInvalidClassReference(int superIndex, int nameIndex, int interfaceIndex)
             throws Exception {
         byte[] classFile = classHeader(superIndex, nameIndex, interfaceIndex);
-        Method method = TypeMaker.class.getDeclaredMethod("parseClass", String.class, byte[].class);
+        Loader loader = new Loader() {
+            @Override
+            public boolean canLoad(String internalName) {
+                return true;
+            }
+
+            @Override
+            public byte[] load(String internalName) {
+                return classFile;
+            }
+        };
+        Method method = TypeMaker.class.getDeclaredMethod("readClass", String.class, Loader.class);
         method.setAccessible(true);
         InvocationTargetException exception = assertThrows(InvocationTargetException.class,
-                () -> method.invoke(typeMaker, "example/InvalidClass", classFile));
+                () -> method.invoke(new TypeMaker(loader), "example/InvalidClass", loader));
         assertTrue(exception.getCause() instanceof ClassFormatException);
     }
 
@@ -1332,3 +1343,4 @@ public class TypeMakerTest extends TestCase {
         assertTrue(maker.makeMethodTypes(internalTypeName, "variable", "([Ljava/util/Iterator;)Ljava/util/Iterator;").isVarArgs());
     }
 }
+

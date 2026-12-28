@@ -13,4 +13,14 @@ public interface Loader {
     boolean canLoad(String internalName);
 
     byte[] load(String internalName) throws IOException;
+
+    /**
+     * Identity of the stable class source used by the shared class reader.
+     * Adapters over the very same source may return that source instead of themselves.
+     * A new or changed classpath must use a different key.
+     */
+    default Object getClassFileCacheKey() {
+        return this;
+    }
 }
+
