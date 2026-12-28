@@ -34,7 +34,7 @@ public class ExpressionVisitorBinaryOperatorTest {
                 MAJOR_1_5, JavaFragmentFactory.newImportsFragment()));
     }
 
-    private static String print(Expression expression, StatementVisitor visitor) {
+    private static String print(Expression expression, ExpressionVisitor visitor) {
         visitor.tokens = visitor.new Tokens();
         expression.accept(visitor);
 
@@ -95,6 +95,38 @@ public class ExpressionVisitorBinaryOperatorTest {
     }
 
     @Test
+    public void baseAndCompilationUnitVisitorsRenderBinaryExpressions() {
+        Expression expression = binary(binary(integer(1), "+", integer(2)), "*", integer(3));
+        ExpressionVisitor visitor = new ExpressionVisitor(new ClassPathLoader(), "test/Test",
+                MAJOR_1_5, JavaFragmentFactory.newImportsFragment());
+        assertEquals("(1 + 2) * 3", print(expression, visitor));
+        CompilationUnitVisitor compilationVisitor = new CompilationUnitVisitor(new ClassPathLoader(), "test/Test",
+                MAJOR_1_5, JavaFragmentFactory.newImportsFragment());
+        assertEquals("(1 + 2) * 3", print(expression, compilationVisitor));
+    }
+
+    @Test
+    public void customBinaryOperandKeepsAcceptDispatchAndRequiredParentheses() {
+        List<String> visited = new ArrayList<>();
+        BinaryOperatorExpression child = new BinaryOperatorExpression(42, PrimitiveType.TYPE_INT,
+                integer(2), "*", integer(3)) {
+            @Override
+            public void accept(org.jd.core.v1.model.javasyntax.expression.ExpressionVisitor visitor) {
+                visited.add(getOperator());
+                super.accept(visitor);
+            }
+        };
+        Expression expression = binary(integer(1), "/", child);
+        assertEquals("1 / (2 * 3)", print(expression));
+        assertEquals(List.of("*"), visited);
+
+        SearchImportsVisitor searchVisitor = new SearchImportsVisitor(new ClassPathLoader(), "test/Test");
+        expression.accept(searchVisitor);
+        assertEquals(42, searchVisitor.getMaxLineNumber());
+        assertEquals(List.of("*", "*"), visited);
+    }
+
+    @Test
     public void customVisitorsKeepRecursiveDispatch() {
         List<String> visited = new ArrayList<>();
         StatementVisitor visitor = new StatementVisitor(new ClassPathLoader(), "test/Test",
@@ -110,6 +142,11 @@ public class ExpressionVisitorBinaryOperatorTest {
         Expression expression = binary(binary(integer(1), "+", integer(2)), "*", integer(3));
         assertEquals("(1 + 2) * 3", print(expression, visitor));
         assertEquals(List.of("before *", "before +", "after +", "after *"), visited);
+
+        visited.clear();
+        Expression bitwise = binary(integer(1), "&", binary(integer(2), "|", integer(3)));
+        assertEquals("0x1 & (0x2 | 0x3)", print(bitwise, visitor));
+        assertEquals(List.of("before &", "before |", "after |", "after &"), visited);
 
         visited.clear();
         SearchImportsVisitor searchVisitor = new SearchImportsVisitor(new ClassPathLoader(), "test/Test") {

@@ -8,10 +8,14 @@
 package org.jd.core.v1.util;
 
 import org.apache.commons.io.IOUtils;
+import org.jd.core.v1.loader.ClassPathLoader;
 import org.jd.core.v1.model.javasyntax.declaration.InterfaceDeclaration;
+import org.jd.core.v1.model.javasyntax.expression.BinaryOperatorExpression;
+import org.jd.core.v1.model.javasyntax.expression.IntegerConstantExpression;
 import org.jd.core.v1.model.javasyntax.reference.AnnotationReference;
 import org.jd.core.v1.model.javasyntax.reference.AnnotationReferences;
 import org.jd.core.v1.model.javasyntax.type.ObjectType;
+import org.jd.core.v1.model.javasyntax.type.PrimitiveType;
 import org.jd.core.v1.parser.JavaParseResult;
 import org.jd.core.v1.parser.JdJavaSourceParser;
 import org.jd.core.v1.parser.ParseException;
@@ -23,6 +27,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -725,6 +730,31 @@ public class ParserRealignerTest implements DefaultTest {
         // Possessive quantifiers prevent backtracking over the line-number margin.
         String normalized = actual.replaceAll("/\\*\\s*+\\d*+\\s*+\\*/", "").replaceAll("\\s++", " ");
         assertTrue("The entire concatenation must survive realignment", normalized.contains("return " + expression + ";"));
+    }
+
+    @Test
+    public void testMaxLineNumberVisitorSubclassKeepsRecursiveDispatch() {
+        List<String> visited = new ArrayList<>();
+        ParserRealigner.MaxLineNumberVisitor visitor = new ParserRealigner.MaxLineNumberVisitor(new ClassPathLoader(), "A") {
+            @Override
+            public void visit(BinaryOperatorExpression expression) {
+                visited.add("before " + expression.getOperator());
+                super.visit(expression);
+                visited.add("after " + expression.getOperator());
+            }
+        };
+
+        IntegerConstantExpression one = new IntegerConstantExpression(PrimitiveType.TYPE_INT, 1);
+        BinaryOperatorExpression nested = new BinaryOperatorExpression(20, PrimitiveType.TYPE_INT, one, "+", one);
+        BinaryOperatorExpression root = new BinaryOperatorExpression(10, PrimitiveType.TYPE_INT, nested, "*", one);
+        root.accept(visitor);
+
+        assertEquals(20, visitor.getMaxLineNumber());
+        assertEquals(List.of("before *", "before +", "after +", "after *"), visited);
+
+        ParserRealigner.MaxLineNumberVisitor standardVisitor = new ParserRealigner.MaxLineNumberVisitor(new ClassPathLoader(), "A");
+        root.accept(standardVisitor);
+        assertEquals(20, standardVisitor.getMaxLineNumber());
     }
 
     private void assertCompiles(String source) throws IOException {
