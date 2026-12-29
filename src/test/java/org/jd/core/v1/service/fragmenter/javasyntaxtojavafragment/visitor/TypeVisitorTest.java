@@ -1,12 +1,20 @@
 package org.jd.core.v1.service.fragmenter.javasyntaxtojavafragment.visitor;
 
+import org.jd.core.v1.api.loader.Loader;
 import org.jd.core.v1.loader.ClassPathLoader;
+import org.jd.core.v1.service.deserializer.classfile.ClassFileReader;
 import org.jd.core.v1.service.fragmenter.javasyntaxtojavafragment.util.JavaFragmentFactory;
 import org.junit.Test;
+
+import java.io.IOException;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Target;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.apache.bcel.Const.MAJOR_1_5;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.jd.core.v1.service.fragmenter.javasyntaxtojavafragment.visitor.TypeVisitor.UNKNOWN_LINE_NUMBER;
 
@@ -81,5 +89,65 @@ public class TypeVisitorTest {
         // The layouter takes care of the statements which are out of order
         assertEquals(2, second.size());
         assertEquals(13, second.getCurrentLineNumber());
+    }
+
+    @Target({ElementType.TYPE_USE, ElementType.FIELD})
+    private @interface DeclarationAndTypeTarget {
+    }
+
+    @Target({ElementType.TYPE_USE, ElementType.TYPE_PARAMETER})
+    private @interface TypeOnlyTarget {
+    }
+
+    @Test
+    public void testAnnotationTargetsReuseTheSharedClassReader() throws IOException {
+        ClassPathLoader classPath = new ClassPathLoader();
+        AtomicInteger reads = new AtomicInteger();
+        Loader loader = new Loader() {
+            @Override
+            public boolean canLoad(String internalName) {
+                return classPath.canLoad(internalName);
+            }
+
+            @Override
+            public byte[] load(String internalName) throws IOException {
+                reads.incrementAndGet();
+                return classPath.load(internalName);
+            }
+        };
+        TypeVisitor visitor = new TypeVisitor(loader, "fixture/Example", MAJOR_1_5, JavaFragmentFactory.newImportsFragment());
+        String declarationName = DeclarationAndTypeTarget.class.getName().replace('.', '/');
+        String typeOnlyName = TypeOnlyTarget.class.getName().replace('.', '/');
+
+        // Deserialization may already have loaded the annotation before its target is needed.
+        assertNotNull(ClassFileReader.load(loader, declarationName + ".class"));
+        assertTrue(visitor.isAlsoForDeclarations(declarationName));
+        assertFalse(visitor.isAlsoForDeclarations(typeOnlyName));
+        assertNotNull(ClassFileReader.load(loader, typeOnlyName + ".class"));
+        assertEquals(2, reads.get());
+    }
+
+    @Test
+    public void testUnavailableAnnotationIsNotAssumedToTargetDeclarations() {
+        AtomicInteger reads = new AtomicInteger();
+        Loader loader = new Loader() {
+            @Override
+            public boolean canLoad(String internalName) {
+                return "fixture/Unavailable".equals(internalName);
+            }
+
+            @Override
+            public byte[] load(String internalName) {
+                reads.incrementAndGet();
+                // An entry can disappear between checking its availability and reading it.
+                return null;
+            }
+        };
+        TypeVisitor visitor = new TypeVisitor(loader, "fixture/Example", MAJOR_1_5, JavaFragmentFactory.newImportsFragment());
+
+        assertFalse(visitor.isAlsoForDeclarations("fixture/Missing"));
+        assertEquals(0, reads.get());
+        assertFalse(visitor.isAlsoForDeclarations("fixture/Unavailable"));
+        assertEquals(1, reads.get());
     }
 }

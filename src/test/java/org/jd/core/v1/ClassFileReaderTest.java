@@ -11,6 +11,7 @@ import org.jd.core.v1.service.deserializer.classfile.ClassFileDeserializer;
 import org.jd.core.v1.service.deserializer.classfile.ClassFileReader;
 import org.junit.Test;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,6 +24,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 public class ClassFileReaderTest {
@@ -145,5 +148,32 @@ public class ClassFileReaderTest {
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    public void missingAndFailedLoadsCanBeRetriedBeforeCachingASuccessfulParse() throws Exception {
+        byte[] bytes = classBytes(61);
+        AtomicInteger reads = new AtomicInteger();
+        Loader loader = new Loader() {
+            @Override
+            public boolean canLoad(String entry) {
+                return true;
+            }
+
+            @Override
+            public byte[] load(String entry) throws IOException {
+                int attempt = reads.incrementAndGet();
+                if (attempt == 1) {
+                    throw new IOException("Class source temporarily unavailable");
+                }
+                return attempt == 2 ? null : bytes;
+            }
+        };
+
+        assertThrows(IOException.class, () -> ClassFileReader.loadForDecompilation(loader, NAME));
+        assertNull(ClassFileReader.loadForDecompilation(loader, NAME));
+        assertEquals(61, ClassFileReader.loadForDecompilation(loader, NAME).getMajor());
+        assertEquals(61, ClassFileReader.load(loader, NAME + ".class").getMajor());
+        assertEquals(3, reads.get());
     }
 }
