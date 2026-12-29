@@ -9,6 +9,8 @@ import org.junit.Test;
 import java.io.IOException;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Target;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.apache.bcel.Const.MAJOR_1_5;
@@ -102,7 +104,7 @@ public class TypeVisitorTest {
     @Test
     public void testAnnotationTargetsReuseTheSharedClassReader() throws IOException {
         ClassPathLoader classPath = new ClassPathLoader();
-        AtomicInteger reads = new AtomicInteger();
+        Map<String, Integer> reads = new HashMap<>();
         Loader loader = new Loader() {
             @Override
             public boolean canLoad(String internalName) {
@@ -111,7 +113,9 @@ public class TypeVisitorTest {
 
             @Override
             public byte[] load(String internalName) throws IOException {
-                reads.incrementAndGet();
+                String key = internalName.endsWith(".class")
+                        ? internalName.substring(0, internalName.length() - 6) : internalName;
+                reads.merge(key, 1, Integer::sum);
                 return classPath.load(internalName);
             }
         };
@@ -119,12 +123,19 @@ public class TypeVisitorTest {
         String declarationName = DeclarationAndTypeTarget.class.getName().replace('.', '/');
         String typeOnlyName = TypeOnlyTarget.class.getName().replace('.', '/');
 
+        // TypeMaker initializes unrelated built-in types; count each annotation's own reads.
+        assertFalse(reads.containsKey(declarationName));
+        assertFalse(reads.containsKey(typeOnlyName));
+
         // Deserialization may already have loaded the annotation before its target is needed.
         assertNotNull(ClassFileReader.load(loader, declarationName + ".class"));
         assertTrue(visitor.isAlsoForDeclarations(declarationName));
+        assertEquals(Integer.valueOf(1), reads.get(declarationName));
+
+        // Check the reverse order too: annotation resolution may precede deserialization.
         assertFalse(visitor.isAlsoForDeclarations(typeOnlyName));
         assertNotNull(ClassFileReader.load(loader, typeOnlyName + ".class"));
-        assertEquals(2, reads.get());
+        assertEquals(Integer.valueOf(1), reads.get(typeOnlyName));
     }
 
     @Test
