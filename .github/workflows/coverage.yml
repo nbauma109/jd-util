@@ -94,7 +94,7 @@ jobs:
         pattern: coverage-*
         path: target/coverage-reports
         merge-multiple: true
-    - name: List the coverage reports
+    - name: List coverage reports
       id: reports
       shell: bash
       run: |
