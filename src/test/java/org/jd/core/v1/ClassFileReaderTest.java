@@ -72,9 +72,62 @@ public class ClassFileReaderTest {
 
         assertNotNull(new TypeMaker(loader).makeTypeTypes(NAME));
         ClassFile first = new ClassFileDeserializer().loadClassFile(loader, NAME);
-        Integer second = ClassFileDeserializer.deserialize(loader, NAME + ".class", JavaClass::getMajor);
-        assertEquals(Integer.valueOf(first.getMajorVersion()), second);
+        JavaClass second = ClassFileReader.loadForDecompilation(loader, NAME + ".class");
+        assertEquals(first.getMajorVersion(), second.getMajor());
         assertEquals(1, loader.loads.get());
+    }
+
+    @Test
+    public void sameDeserializerSupportsOptionalHierarchyLookups() throws Exception {
+        CountingLoader loader = new CountingLoader(Map.of(NAME, classBytes(61)));
+        ClassFileDeserializer deserializer = new ClassFileDeserializer();
+        ClassFile first = deserializer.loadClassFile(loader, NAME);
+        ClassFile second = deserializer.loadClassFile(loader, NAME + ".class", true);
+        assertEquals(first.getClassNameIndex(), second.getClassNameIndex());
+        assertEquals(first.getInterfaceIndices().length, second.getInterfaceIndices().length);
+        assertNull(deserializer.loadClassFile(loader, "fixture/Missing", true));
+        assertThrows(IllegalArgumentException.class, () -> deserializer.loadClassFile(loader, "fixture/Missing"));
+        assertEquals(1, loader.loads.get());
+    }
+
+    private static class NestedFixture {
+        private static class Child {
+        }
+    }
+
+    @Test
+    public void suffixedClassNamesResolveInnerClassesThroughTheSameDeserializer() throws Exception {
+        String outer = NestedFixture.class.getName().replace('.', '/');
+        String inner = outer + "$Child";
+        Map<String, byte[]> entries = new java.util.HashMap<>();
+        for (String name : List.of(outer, inner)) {
+            try (InputStream input = ClassFileReaderTest.class.getResourceAsStream("/" + name + ".class")) {
+                assertNotNull(input);
+                entries.put(name + ".class", input.readAllBytes());
+            }
+        }
+        AtomicInteger reads = new AtomicInteger();
+        Loader loader = new Loader() {
+            @Override
+            public boolean canLoad(String name) {
+                return entries.containsKey(name);
+            }
+
+            @Override
+            public byte[] load(String name) {
+                reads.incrementAndGet();
+                return entries.get(name);
+            }
+        };
+
+        ClassFileDeserializer deserializer = new ClassFileDeserializer();
+        assertNull(deserializer.loadClassFile(loader, outer + ".class", true).getInnerClassFiles());
+        assertEquals(1, reads.get());
+        ClassFile root = deserializer.loadClassFile(loader, outer + ".class");
+        assertEquals(1, root.getInnerClassFiles().size());
+        assertEquals(inner, root.getInnerClassFiles().get(0).getInternalTypeName());
+        assertEquals(root, root.getInnerClassFiles().get(0).getOuterClassFile());
+        assertEquals(2, reads.get());
     }
 
     @Test
@@ -171,7 +224,7 @@ public class ClassFileReaderTest {
         };
 
         assertThrows(IOException.class, () -> ClassFileReader.loadForDecompilation(loader, NAME));
-        assertNull(ClassFileDeserializer.deserialize(loader, NAME, JavaClass::getMajor));
+        assertNull(ClassFileReader.loadForDecompilation(loader, NAME));
         assertEquals(61, ClassFileReader.loadForDecompilation(loader, NAME).getMajor());
         assertEquals(61, ClassFileReader.load(loader, NAME + ".class").getMajor());
         assertEquals(3, reads.get());

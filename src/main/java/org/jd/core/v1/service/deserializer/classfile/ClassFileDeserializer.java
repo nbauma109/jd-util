@@ -17,7 +17,6 @@ import org.jd.core.v1.model.classfile.ClassFile;
 import org.jd.core.v1.util.DefaultList;
 
 import java.io.IOException;
-import java.util.function.Function;
 
 import static org.apache.bcel.Const.ACC_SYNTHETIC;
 
@@ -26,21 +25,28 @@ public final class ClassFileDeserializer {
     public ClassFile loadClassFile(Loader loader, String internalTypeName) throws IOException {
         Validate.isTrue(loader.canLoad(internalTypeName), "Class %s could not be loaded", internalTypeName);
 
-        ClassFile classFile = deserialize(loader, internalTypeName, ClassFile::new);
-        Validate.notNull(classFile, "Class %s could not be loaded", internalTypeName);
-        loadInnerClasses(loader, internalTypeName, classFile);
-        return classFile;
+        return Validate.notNull(readClassFile(loader, internalTypeName, false),
+                "Class %s could not be loaded", internalTypeName);
     }
 
     /**
-     * Deserializes one class for either engine, adapting the private BCEL model into
-     * the engine's own class-file representation. Returns null when no bytes are available.
-     * Hierarchy and inner-class associations belong to the respective model builders.
+     * Loads the same class model, optionally without inner classes.
+     * Returns null for a missing class, allowing hierarchy lookups to be optional.
      */
-    public static <T> T deserialize(Loader loader, String internalTypeName, Function<JavaClass, T> modelFactory)
-            throws IOException {
+    public ClassFile loadClassFile(Loader loader, String internalTypeName, boolean skipInnerClasses) throws IOException {
+        return loader.canLoad(internalTypeName) ? readClassFile(loader, internalTypeName, skipInnerClasses) : null;
+    }
+
+    private ClassFile readClassFile(Loader loader, String internalTypeName, boolean skipInnerClasses) throws IOException {
         JavaClass javaClass = ClassFileReader.loadForDecompilation(loader, internalTypeName);
-        return javaClass == null ? null : modelFactory.apply(javaClass);
+        if (javaClass == null) {
+            return null;
+        }
+        ClassFile classFile = new ClassFile(javaClass);
+        if (!skipInnerClasses) {
+            loadInnerClasses(loader, internalTypeName, classFile);
+        }
+        return classFile;
     }
 
     private void loadInnerClasses(Loader loader, String internalTypeName, ClassFile classFile) throws IOException {
@@ -56,9 +62,13 @@ public final class ClassFileDeserializer {
         }
         String versionPrefix = internalTypeName.substring(0, versionedEnd);
         String baseInternalTypeName = internalTypeName.substring(versionedEnd);
+        boolean suffixed = baseInternalTypeName.endsWith(".class");
+        if (suffixed) {
+            baseInternalTypeName = baseInternalTypeName.substring(0, baseInternalTypeName.length() - 6);
+        }
         DefaultList<ClassFile> innerClassFiles = new DefaultList<>();
         for (InnerClass innerClass : innerClasses.getInnerClasses()) {
-            ClassFile loaded = loadInnerClass(loader, classFile, innerClass, baseInternalTypeName, versionPrefix);
+            ClassFile loaded = loadInnerClass(loader, classFile, innerClass, baseInternalTypeName, versionPrefix, suffixed);
             if (loaded != null) {
                 innerClassFiles.add(loaded);
             }
@@ -69,7 +79,7 @@ public final class ClassFileDeserializer {
     }
 
     private ClassFile loadInnerClass(Loader loader, ClassFile classFile, InnerClass innerClass,
-            String baseInternalTypeName, String versionPrefix) throws IOException {
+            String baseInternalTypeName, String versionPrefix, boolean suffixed) throws IOException {
         ConstantPool constantPool = classFile.getConstantPool();
         String innerTypeName = constantPool.getConstantString(innerClass.getInnerClassIndex(), Const.CONSTANT_Class);
         String outerTypeName = null;
@@ -81,15 +91,17 @@ public final class ClassFileDeserializer {
                 || (!baseInternalTypeName.equals(outerTypeName) && !innerTypeName.startsWith(innerTypePrefix))) {
             return null;
         }
-        String innerLookupKey = innerTypeName;
-        if (!versionPrefix.isEmpty() && loader.canLoad(versionPrefix + innerTypeName)) {
-            innerLookupKey = versionPrefix + innerTypeName;
+        String innerLookupKey = findLookupKey(loader, versionPrefix + innerTypeName, suffixed);
+        if (innerLookupKey == null && !versionPrefix.isEmpty()) {
+            innerLookupKey = findLookupKey(loader, innerTypeName, suffixed);
         }
-        if (!loader.canLoad(innerLookupKey)) {
-            // Missing inner classes cannot be represented by null-backed class files.
+        if (innerLookupKey == null) {
             return null;
         }
-        ClassFile innerClassFile = loadClassFile(loader, innerLookupKey);
+        ClassFile innerClassFile = readClassFile(loader, innerLookupKey, false);
+        if (innerClassFile == null) {
+            return null;
+        }
         int flags = innerClass.getInnerAccessFlags();
         int length = innerTypeName.indexOf('$') + 1;
         if (innerTypeName.startsWith(innerTypePrefix)) {
@@ -101,6 +113,15 @@ public final class ClassFileDeserializer {
         innerClassFile.setAccessFlags(flags);
         innerClassFile.setOuterClassFile(classFile);
         return innerClassFile;
+    }
+
+    private static String findLookupKey(Loader loader, String name, boolean suffixed) {
+        String preferred = suffixed ? name + ".class" : name;
+        if (loader.canLoad(preferred)) {
+            return preferred;
+        }
+        String alternate = suffixed ? name : name + ".class";
+        return loader.canLoad(alternate) ? alternate : null;
     }
 }
 

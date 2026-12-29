@@ -118,6 +118,14 @@ public class ClassFile {
         return getConstantPool().getConstantString(getSuperclassNameIndex(), CONSTANT_Class);
     }
 
+    public int getClassNameIndex() {
+        return javaClass.getClassNameIndex();
+    }
+
+    public int[] getInterfaceIndices() {
+        return javaClass.getInterfaceIndices();
+    }
+
     public int getSuperclassNameIndex() {
         return javaClass.getSuperclassNameIndex();
     }
