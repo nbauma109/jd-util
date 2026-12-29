@@ -243,8 +243,11 @@ public class TypeVisitor extends AbstractJavaSyntaxVisitor {
             if (!loader.canLoad(internalName)) {
                 return false;
             }
-            org.apache.bcel.classfile.JavaClass javaClass = new org.apache.bcel.classfile.ClassParser(new java.io.ByteArrayInputStream(loader.load(internalName)), internalName).parse();
+            org.apache.bcel.classfile.JavaClass javaClass = org.jd.core.v1.service.deserializer.classfile.ClassFileReader.load(loader, internalName);
 
+            if (javaClass == null) {
+                return false;
+            }
             for (org.apache.bcel.classfile.AnnotationEntry entry : javaClass.getAnnotationEntries()) {
                 if ("Ljava/lang/annotation/Target;".equals(entry.getAnnotationType()) && hasTargetOtherThanTypes(entry)) {
                     return true;
@@ -746,3 +749,4 @@ public class TypeVisitor extends AbstractJavaSyntaxVisitor {
         }
     }
 }
+

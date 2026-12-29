@@ -7,49 +7,29 @@
 package org.jd.core.v1.service.deserializer.classfile;
 
 import org.apache.bcel.Const;
-import org.apache.bcel.classfile.ClassParser;
-import org.apache.bcel.classfile.Code;
 import org.apache.bcel.classfile.ConstantPool;
 import org.apache.bcel.classfile.InnerClass;
 import org.apache.bcel.classfile.InnerClasses;
-import org.apache.bcel.classfile.Method;
+import org.apache.bcel.classfile.JavaClass;
 import org.apache.commons.lang3.Validate;
 import org.jd.core.v1.api.loader.Loader;
 import org.jd.core.v1.model.classfile.ClassFile;
 import org.jd.core.v1.util.DefaultList;
 
-import java.io.ByteArrayInputStream;
-import java.io.DataInputStream;
 import java.io.IOException;
 
 import static org.apache.bcel.Const.ACC_SYNTHETIC;
-
-import jd.core.process.analyzer.instruction.bytecode.util.ByteCodeUtil;
 
 public final class ClassFileDeserializer {
 
     public ClassFile loadClassFile(Loader loader, String internalTypeName) throws IOException {
         Validate.isTrue(loader.canLoad(internalTypeName), "Class %s could not be loaded", internalTypeName);
 
-        byte[] data = loader.load(internalTypeName);
-
-        Validate.notNull(data, "Class %s could not be loaded", internalTypeName);
-
-        try (DataInputStream reader = new DataInputStream(new ByteArrayInputStream(data))) {
-
-            // Load main type
-            ClassParser classParser = new ClassParser(reader, internalTypeName);
-            ClassFile classFile = new ClassFile(classParser.parse());
-            loadInnerClasses(loader, internalTypeName, classFile);
-            for (Method method : classFile.getMethods()) {
-                Code methodCode = method.getCode();
-                if (methodCode == null) {
-                    continue;
-                }
-                ByteCodeUtil.cleanUpByteCode(methodCode.getCode());
-            }
-            return classFile;
-        }
+        JavaClass javaClass = ClassFileReader.loadForDecompilation(loader, internalTypeName);
+        Validate.notNull(javaClass, "Class %s could not be loaded", internalTypeName);
+        ClassFile classFile = new ClassFile(javaClass);
+        loadInnerClasses(loader, internalTypeName, classFile);
+        return classFile;
     }
 
     private void loadInnerClasses(Loader loader, String internalTypeName, ClassFile classFile) throws IOException {
@@ -112,3 +92,4 @@ public final class ClassFileDeserializer {
         return innerClassFile;
     }
 }
+
