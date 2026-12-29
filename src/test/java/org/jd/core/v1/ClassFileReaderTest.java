@@ -72,8 +72,8 @@ public class ClassFileReaderTest {
 
         assertNotNull(new TypeMaker(loader).makeTypeTypes(NAME));
         ClassFile first = new ClassFileDeserializer().loadClassFile(loader, NAME);
-        JavaClass second = ClassFileReader.loadForDecompilation(loader, NAME + ".class");
-        assertEquals(first.getMajorVersion(), second.getMajor());
+        Integer second = ClassFileDeserializer.deserialize(loader, NAME + ".class", JavaClass::getMajor);
+        assertEquals(Integer.valueOf(first.getMajorVersion()), second);
         assertEquals(1, loader.loads.get());
     }
 
@@ -171,7 +171,7 @@ public class ClassFileReaderTest {
         };
 
         assertThrows(IOException.class, () -> ClassFileReader.loadForDecompilation(loader, NAME));
-        assertNull(ClassFileReader.loadForDecompilation(loader, NAME));
+        assertNull(ClassFileDeserializer.deserialize(loader, NAME, JavaClass::getMajor));
         assertEquals(61, ClassFileReader.loadForDecompilation(loader, NAME).getMajor());
         assertEquals(61, ClassFileReader.load(loader, NAME + ".class").getMajor());
         assertEquals(3, reads.get());

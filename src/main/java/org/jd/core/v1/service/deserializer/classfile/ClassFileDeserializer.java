@@ -17,6 +17,7 @@ import org.jd.core.v1.model.classfile.ClassFile;
 import org.jd.core.v1.util.DefaultList;
 
 import java.io.IOException;
+import java.util.function.Function;
 
 import static org.apache.bcel.Const.ACC_SYNTHETIC;
 
@@ -25,11 +26,21 @@ public final class ClassFileDeserializer {
     public ClassFile loadClassFile(Loader loader, String internalTypeName) throws IOException {
         Validate.isTrue(loader.canLoad(internalTypeName), "Class %s could not be loaded", internalTypeName);
 
-        JavaClass javaClass = ClassFileReader.loadForDecompilation(loader, internalTypeName);
-        Validate.notNull(javaClass, "Class %s could not be loaded", internalTypeName);
-        ClassFile classFile = new ClassFile(javaClass);
+        ClassFile classFile = deserialize(loader, internalTypeName, ClassFile::new);
+        Validate.notNull(classFile, "Class %s could not be loaded", internalTypeName);
         loadInnerClasses(loader, internalTypeName, classFile);
         return classFile;
+    }
+
+    /**
+     * Deserializes one class for either engine, adapting the private BCEL model into
+     * the engine's own class-file representation. Returns null when no bytes are available.
+     * Hierarchy and inner-class associations belong to the respective model builders.
+     */
+    public static <T> T deserialize(Loader loader, String internalTypeName, Function<JavaClass, T> modelFactory)
+            throws IOException {
+        JavaClass javaClass = ClassFileReader.loadForDecompilation(loader, internalTypeName);
+        return javaClass == null ? null : modelFactory.apply(javaClass);
     }
 
     private void loadInnerClasses(Loader loader, String internalTypeName, ClassFile classFile) throws IOException {
