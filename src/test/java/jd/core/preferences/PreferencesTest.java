@@ -55,8 +55,19 @@ public class PreferencesTest {
         Assert.assertTrue(configuredPreferences.isShowPrefixThis());
         Assert.assertFalse(configuredPreferences.getShowDefaultConstructor());
         Assert.assertFalse(configuredPreferences.getRealignmentLineNumber());
-        Assert.assertFalse(configuredPreferences.isShowLineNumbers());
-        Assert.assertFalse(configuredPreferences.isWriteMetaData());
+        Assert.assertTrue(configuredPreferences.isShowLineNumbers());
+        Assert.assertTrue(configuredPreferences.isWriteMetaData());
+    }
+
+    @Test
+    public void testConstructorWithPartialPreferencesMap() {
+        Preferences withoutLineNumbers = new Preferences(Map.of(Preferences.WRITE_LINE_NUMBERS, "false"));
+        Assert.assertFalse(withoutLineNumbers.isShowLineNumbers());
+        Assert.assertTrue(withoutLineNumbers.isWriteMetaData());
+
+        Preferences withoutMetadata = new Preferences(Map.of(Preferences.WRITE_METADATA, "false"));
+        Assert.assertTrue(withoutMetadata.isShowLineNumbers());
+        Assert.assertFalse(withoutMetadata.isWriteMetaData());
     }
 
     @Test
