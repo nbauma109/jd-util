@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2008, 2019 Emmanuel Dupuy.
+ * Copyright (c) 2026 Nicolas Baumann (@nbauma109).
  * This project is distributed under the GPLv3 license.
  */
 package org.jd.core.v1.service.deserializer.classfile;
